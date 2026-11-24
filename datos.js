@@ -18,7 +18,7 @@ const DATOS = {
   historiaInfinito: 'TERMINUS no se detiene. ¿Cuánto tiempo puede resistir la base?',
   historiaDerrota: 'La base cayó. Los científicos lograron escapar: hay que volver a intentarlo.',
   autor: 'Mauricio Rodríguez',
-  version: '0.26.0',
+  version: '0.27.0',
 
   // true = todos los escenarios abiertos (para pruebas).
   // false = cada escenario se abre al completar el que indica su campo "requiere".
@@ -632,7 +632,7 @@ const DATOS = {
       lore: { intro: 'Estación Glaciar, bajo el hielo. Aquí se estudia otro fragmento del código.', victoria: 'El fragmento del hielo está descifrado. TERMINUS empieza a mostrar debilidades.' },
       totalOleadas: 50,
       vidaExtra: 0.10,                            // +10% de vida a todos los enemigos desde la oleada 1 (v0.22)
-      refuerzo: { desde: 15, hasta: 50, extraEn: 0.30 },   // vida extra que crece en curva: 0 en la oleada 15 → +30% en la 50
+      refuerzo: { desde: 15, hasta: 50, extraEn: 0.45 },   // vida extra que crece en curva: 0 en la oleada 15 → +45% en la 50 (0.30 → 0.45 en v0.27)
       ritmo: { esperaSeg: 6, bonoAdelantoPorSeg: 1.5, bonoPorEnJuego: 15, bonoPorOleada: 3 },   // pisa los valores de "oleada" (bonoPorOleada rige desde la oleada 10)
       premioMult: 0.90,                            // premio por enemigo: baja de a poco hasta 90% entre las oleadas 10 y 40
       jefes: { subjefe: 0.6, colosos: [1, 2] },     // Coloso menor (60% de vida) en la 5, 15, 25…; 1 Coloso en la 10 y desde la 20 Colosos al azar
@@ -681,7 +681,7 @@ const DATOS = {
       lore: { intro: 'Refugio Verde, oculto en la selva. TERMINUS lo atacará por dos frentes.', victoria: 'El fragmento de la selva está a salvo. Cuando las cuatro bases resistan, el Núcleo quedará expuesto.' },
       totalOleadas: 50,
       vidaExtra: 0.10,                            // +10% de vida a todos los enemigos desde la oleada 1 (v0.22)
-      refuerzo: { desde: 15, hasta: 50, extraEn: 0.50 },   // vida extra que crece en curva: 0 en la oleada 15 → +50% en la 50
+      refuerzo: { desde: 15, hasta: 50, extraEn: 0.75 },   // vida extra que crece en curva: 0 en la oleada 15 → +75% en la 50 (0.50 → 0.75 en v0.27)
       ritmo: { esperaSeg: 6, bonoAdelantoPorSeg: 1.5, bonoPorEnJuego: 15, bonoPorOleada: 3 },   // pisa los valores de "oleada" (bonoPorOleada rige desde la oleada 10)
       premioMult: 0.85,                            // premio por enemigo: baja de a poco hasta 85% entre las oleadas 10 y 40
       jefes: { subjefe: 0.6, colosos: [1, 3] },     // Coloso menor (60% de vida) en la 5, 15, 25…; 1 Coloso en la 10 y desde la 20 Colosos al azar
@@ -736,12 +736,12 @@ const DATOS = {
       lore: { intro: 'El Núcleo de TERMINUS. Con los cuatro fragmentos, el equipo llegó al centro para apagarla; sus máquinas convergen desde todas partes.', victoria: 'TERMINUS se apagó. La humanidad tiene una última esperanza.' },
       totalOleadas: 50,
       vidaExtra: 0.10,                            // +10% de vida a todos los enemigos desde la oleada 1 (v0.22)
-      refuerzo: { desde: 15, hasta: 50, extraEn: 0.70 },   // vida extra que crece en curva: 0 en la oleada 15 → +70% en la 50
+      refuerzo: { desde: 15, hasta: 50, extraEn: 1.10 },   // vida extra que crece en curva: 0 en la oleada 15 → +110% en la 50 (0.70 → 1.10 en v0.27)
       ritmo: { esperaSeg: 6, bonoAdelantoPorSeg: 1.5, bonoPorEnJuego: 15, bonoPorOleada: 3 },   // pisa los valores de "oleada" (bonoPorOleada rige desde la oleada 10)
       premioMult: 0.80,                            // premio por enemigo: baja de a poco hasta 80% entre las oleadas 10 y 40
-      jefes: { subjefe: 0.6, colosos: [2, 3] },     // Coloso menor (60% de vida) en la 5, 15, 25…; 1 Coloso en la 10 y desde la 20 Colosos al azar
+      jefes: { subjefe: 0.6, colosos: [2, 3], quitaPrimero: 2 },   // quitaPrimero: el Coloso menor de la oleada 5 quita 2 vidas     // Coloso menor (60% de vida) en la 5, 15, 25…; 1 Coloso en la 10 y desde la 20 Colosos al azar
       elites: 0.02,                               // probabilidad de que un enemigo normal salga élite (desde la oleada elite.desde)
-      escalaVida: 0.60,                           // espiral muy larga y el jugador llega con torres de fusión: los enemigos aguantan mucho más (0.52 → 0.60 en v0.25)
+      escalaVida: 0.48,                           // espiral muy larga: los enemigos aguantan mucho (0.52 → 0.60 en v0.25 → 0.48 en v0.27, con más refuerzo final: menos muro temprano)
       escalaJefeFinal: 0.52,                      // el Titán sigue creciendo como antes
       oleadasParejas: true,                       // desde la 31, las oleadas livianas traen además blindados
       enemigosGenerados: ['soldado', 'blindado', 'corredor', 'dron'],

@@ -90,6 +90,7 @@
   .mcard { background: var(--caja); border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
   .mcard.combo { border-color: #c04a9a; } .mcard .mdato svg { vertical-align: middle; }
   #torres .torre.bloq { opacity: .6; } #torres .torre.bloq .tc { color: var(--tenue); }
+  #torres .torre .receta { display: inline-flex; gap: 1px; vertical-align: middle; } #torres .torre.bloq > svg { filter: grayscale(.7); } #torres .torre.bloq .receta { opacity: 1; }
   #torres .torre.cambio { border-color: #7a2a62; background: #1d1022; }
   .mcard.hielo { border-color: #2f86ad; } .mcard.plasma { border-color: #6a4fb0; } .mcard.fuego { border-color: #8a6a1a; } .mcard.rayo { border-color: #b8a43a; } .mcard.laser { border-color: #a83232; }
   .mcard p { font-size: 13px; }
@@ -361,8 +362,8 @@
   })();
 </script>
 <script src="phaser.min.js"></script>
-<script src="datos.js?v=0.26.0"></script>
-<script src="juego.js?v=0.26.0"></script>
+<script src="datos.js?v=0.27.0"></script>
+<script src="juego.js?v=0.27.0"></script>
 <script>
   // Permite instalar el juego y usarlo sin internet (solo funciona publicado en la web)
   if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {

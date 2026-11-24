@@ -730,7 +730,7 @@
       const [a, b] = j.colosos, k = n < 20 ? 1 : a + Math.floor(azarOleada(n, 1) * (b - a + 1));   // la oleada 10 trae uno solo
       return grupos.map(q => q.tipo === 'jefe' ? Object.assign({}, q, { n: Math.max(q.n, k), cada: Math.max(q.cada || 1, 5) }) : q);
     }
-    if (j.subjefe && n % 10 === 5) return grupos.concat([{ tipo: 'jefe', n: 1, cada: 1, desde: 5, mult: n < 10 ? j.subjefe / 2 : j.subjefe }]);   // en la 5, con la mitad
+    if (j.subjefe && n % 10 === 5) return grupos.concat([{ tipo: 'jefe', n: 1, cada: 1, desde: 5, mult: n < 10 ? j.subjefe / 2 : j.subjefe, quita: n < 10 ? j.quitaPrimero : undefined }]);   // en la 5, con la mitad
     return grupos;
   }
   // Atacantes especiales del escenario: se suman a la oleada desde "desde", cada "cada" oleadas
@@ -817,7 +817,7 @@
       for (let i = 0; i < g.n; i++) {
         const d = D.enemigos[g.tipo], el = MAPA.elites && D.elite && !d.jefe && !d.especial && G.oleada >= D.elite.desde
           && azarOleada(G.oleada * 1000 + cola.length, 2) < MAPA.elites;
-        cola.push({ t: t0 + i * g.cada, tipo: g.tipo, mult: g.mult, elite: el });
+        cola.push({ t: t0 + i * g.cada, tipo: g.tipo, mult: g.mult, elite: el, quita: g.quita });
       }
       fin = Math.max(fin, t0 + (g.n - 1) * g.cada);
     }
@@ -846,7 +846,7 @@
     // Con varias entradas, los enemigos se reparten por turno entre ellas
     const ruta = desde ? desde.ruta : RUTAS.length > 1 ? (G.rutaSig++ % RUTAS.length) : 0;
     const e = { tipo, def, oleada, vida, vidaMax: vida, dist: desde ? desde.dist : 0, ruta, x: 0, y: 0, lento: 0, fragil: 0, congelado: 0, aturdido: 0, vivo: true,
-      tEsp: Math.random() * 1.5, oculto: false, termico: 0, elite, pm: mg * (elite ? D.elite.premio : 1) };
+      tEsp: Math.random() * 1.5, oculto: false, termico: 0, elite, pm: mg * (elite ? D.elite.premio : 1), quita: extra && extra.quita };
     if (elite && !(G.vistos || (G.vistos = {})).elite) {
       G.vistos.elite = true;
       aviso('¡Enemigo élite! El borde dorado indica ' + D.elite.vida + ' veces más vida y ' + D.elite.premio + ' veces el premio.', true);
@@ -1231,7 +1231,7 @@
       if (e.dist >= largoDe(e)) {
         // El Titán que llega a la base deja al jugador con 1 vida (sobrevive, pero no es una victoria limpia)
         const titan = e.tipo === 'jefeFinal';
-        const quita = titan ? Math.max(0, G.vidas - 1) : (e.def.vidas || 1);
+        const quita = titan ? Math.max(0, G.vidas - 1) : (e.quita || e.def.vidas || 1);
         if (titan) G.est.titanEscapo = true;
         G.vidas -= quita;
         G.est.vidasPerdidas += Math.min(quita, Math.max(0, G.vidas + quita));
@@ -2850,11 +2850,13 @@
       const abierta = !def.combo || desbloqueada(tipo);
       const b = document.createElement('button');
       b.className = 'torre' + (abierta ? '' : ' bloq'); b.dataset.tipo = tipo;
-      b.innerHTML = (abierta ? ICONO[tipo] : ICONO.candado) + '<span class="tn">' + def.corto + '</span><span class="tc">' + (abierta ? cr(def.costo) + 'cr' : '?') + '</span>';
+      // Bloqueada: se ve igual (atenuada) y en lugar del precio muestra la receta con mini íconos
+      const mini = x => ICONO[x].replace('width="22" height="22"', 'width="11" height="11"');
+      b.innerHTML = ICONO[tipo] + '<span class="tn">' + def.corto + '</span><span class="tc">' + (abierta ? cr(def.costo) + 'cr' : '<span class="receta">' + def.receta.map(mini).join('') + '</span>') + '</span>';
       b.addEventListener('click', () => {
         if (G.fase !== 'jugando' || bloqueadoPausa()) return;
         if (G.moviendo) { G.moviendo = null; G.puntoSel = null; }
-        if (!abierta) { aviso('Se desbloquea fusionando ' + def.receta.map(x => D.torres[x].corto).join(' + ') + ' con todas sus mejoras'); return; }
+        if (!abierta) { aviso(def.nombre + ': pon ' + def.receta.map(x => D.torres[x].corto).join(' + ') + ' pegadas en triángulo, todas con sus mejoras al máximo, y fusiónalas. Después se compra directo.', true); return; }
         G.tipoSel = G.tipoSel === tipo && !G.puntoSel ? null : tipo;
         G.torreSel = null;
         refrescarTodo();
@@ -3394,9 +3396,9 @@
       '<li>Las torres de fusión no forman combos, pero se pueden <b>subir de nivel 3 veces</b>, con una inversión grande: cada nivel cuesta ' + D.fusion.niveles.factorCosto.map(f => Math.round(f * 100) + '%').join(', ') + ' del precio de la torre y deja su daño en ' + D.fusion.niveles.mult.map(m => Math.round(m * 100) + '%').join(', ') + ' del original.</li></ul><h3>Las ' + (D.fusiones || []).length + ' torres de fusión</h3>';
     for (const f of D.fusiones || []) {
       const def = D.torres[f.torre], abierta = desbloqueada(f.torre);
-      h += '<div class="mcard combo"><div class="mcab">' + (abierta ? ICONO[f.torre] : ICONO.candado) + '<div><b>' + def.nombre + '</b><span>' + (abierta ? 'Desbloqueada' : 'Bloqueada') + ' · ' + cr(def.costo) + ' créditos</span></div></div>' +
+      h += '<div class="mcard combo"><div class="mcab">' + ICONO[f.torre] + '<div><b>' + def.nombre + '</b><span>' + (abierta ? 'Desbloqueada' : 'Bloqueada') + ' · ' + cr(def.costo) + ' créditos</span></div></div>' +
         '<p class="mdato">Receta: ' + f.entre.map(x => ICONO[x]).join(' ') + ' ' + f.entre.map(x => D.torres[x].nombre).join(' + ') + ', las tres con todas sus mejoras.</p>' +
-        (abierta ? '<p>' + def.desc + '</p><p class="mdato">' + textoStats(f.torre, statsDe(f.torre, null)) + '</p>' : '<p class="mdato">Lo que hace se revela al desbloquearla.</p>') + '</div>';
+        '<p>' + def.desc + '</p><p class="mdato">' + textoStats(f.torre, statsDe(f.torre, null)) + '</p>' + '</div>';
     }
     return h;
   }
