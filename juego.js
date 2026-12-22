@@ -266,7 +266,7 @@
     TODOS = RUTAS.flatMap(R => R.tramos);
     const a = PUNTOS[0], b = PUNTOS[PUNTOS.length - 1];
     AIRE = { a, b, l: Math.hypot(b.x - a.x, b.y - a.y), ang: Math.atan2(b.y - a.y, b.x - a.x) };
-    if (escena) { pintarMapa(); zoomInicial(); }
+    if (escena) { pintarMapa(); zoomInicial(); if (VFX) vfxColor(); }
   }
   // Posición y recorrido total de un enemigo: los aéreos vuelan en línea recta, el resto sigue el camino
   // (solo vuelan recto los aéreos marcados con rutaRecta en datos.js; hoy ninguno)
@@ -304,6 +304,8 @@
   // MODO PRUEBA (?prueba en la dirección): todo abierto, créditos iniciales, vida y premio ajustables,
   // y nada se guarda (ni progreso, ni estadísticas, ni partida en curso).
   const PRUEBA = /[?&]prueba/.test(location.search);
+  const VFX = /[?&]vfx/.test(location.search);          // prueba visual (ver bloque VFX)
+  const VFX_BAJO = /[?&]vfx=bajo/.test(location.search);
   const AJ = { creditos: 20000, vida: 100, premio: 100 };
   try { Object.assign(AJ, JSON.parse(localStorage.getItem('td_prueba') || '{}')); } catch (e) { /* nada */ }
   const multPrueba = k => PRUEBA ? AJ[k] / 100 : 1;
@@ -887,6 +889,7 @@
 
   function aplicarDano(e, d, fuente) {
     if (!e.vivo) return;
+    if (VFX) e.tGolpe = G.t;   // destello al recibir daño (prueba visual)
     const ef = Math.min(d, Math.max(0, e.vida));   // daño útil (sin contar el sobrante al matar)
     G.est.dano[fuente || 'otro'] = (G.est.dano[fuente || 'otro'] || 0) + ef;
     e.vida -= d;
@@ -899,7 +902,7 @@
       G.bajas++;
       G.guardado.bajasTotales++;
       SON.sfx(e.def.jefe ? 'grande' : e.tipo === 'blindado' || e.tipo === 'dron' ? 'explosion' : 'muerte', e.def.jefe || e.tipo === 'blindado' || e.tipo === 'dron' ? 0.6 : 1);
-      if (e.def.jefe) { G.efectos.push({ k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.9, e: 3 }); aviso('¡' + e.def.nombre + ' destruido! +' + premio + 'cr'); }
+      if (e.def.jefe) { G.efectos.push({ k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.9, e: 3, jefe: true }); aviso('¡' + e.def.nombre + ' destruido! +' + premio + 'cr'); }
       else G.efectos.push(e.tipo === 'blindado' || e.tipo === 'dron' ? { k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.4 } : { k: 'polvo', x: e.x, y: e.y, t: 0, dur: 0.3 });
       flotar(e.x, e.y - 10, '+' + premio);
       if (e.def.cria) soltarCrias(e);
@@ -2453,9 +2456,154 @@
     }
   }
 
+  // ── VFX (prueba visual, se activa con ?vfx en la dirección; ?vfx=bajo deja solo sombras y menos partículas) ──
+  // Sombras suaves, partículas en impactos y explosiones, destello al recibir daño, una capa de luz aditiva con
+  // brillo (bloom), viñeta y color propio de cada escenario. El brillo, la viñeta y el color solo existen con WebGL;
+  // en modo compatible (canvas) quedan sombras, partículas y luz sin brillo. Si el teléfono baja de ~38 cuadros por
+  // segundo durante 4 s, se apaga el brillo y se reducen las partículas solas.
+  let vfx = null;
+  function vfxCrear(sc) {
+    const webgl = sc.sys.game.renderer.type === Phaser.WEBGL;
+    const tg = sc.make.graphics({ add: false });
+    for (let i = 8; i >= 1; i--) tg.fillStyle(0xffffff, 0.16).fillCircle(16, 16, i * 2);   // punto suave
+    tg.generateTexture('vfx_punto', 32, 32); tg.clear();
+    tg.fillStyle(0xffffff, 1).fillRect(0, 0, 6, 6); tg.generateTexture('vfx_cuadro', 6, 6);
+    tg.destroy();
+    const sombra = sc.add.graphics().setDepth(1.9);
+    const luz = sc.add.graphics().setDepth(2.6).setBlendMode(Phaser.BlendModes.ADD);
+    const mk = (tex, cfg, prof) => sc.add.particles(0, 0, tex, Object.assign({ emitting: false }, cfg)).setDepth(prof);
+    const em = {
+      humo: mk('vfx_punto', { speed: { min: 8, max: 34 }, lifespan: { min: 700, max: 1300 }, scale: { start: 0.35, end: 1.15 }, alpha: { start: 0.5, end: 0 }, tint: 0x2f2a27, maxParticles: 160 }, 2.55),
+      polvo: mk('vfx_punto', { speed: { min: 10, max: 40 }, lifespan: { min: 300, max: 600 }, scale: { start: 0.22, end: 0.6 }, alpha: { start: 0.5, end: 0 }, tint: 0x9a8a70, maxParticles: 120 }, 2.55),
+      escombro: mk('vfx_cuadro', { speed: { min: 50, max: 150 }, lifespan: { min: 350, max: 700 }, scale: { start: 0.9, end: 0.3 }, alpha: { start: 1, end: 0 }, rotate: { min: 0, max: 360 }, tint: [0x3a3632, 0x5a524a, 0x7a6f62], maxParticles: 160 }, 2.55),
+      fuego: mk('vfx_punto', { speed: { min: 20, max: 110 }, lifespan: { min: 250, max: 550 }, scale: { start: 0.55, end: 0.05 }, alpha: { start: 1, end: 0 }, tint: [0xfff3a0, 0xffb13b, 0xff6a1a], blendMode: 'ADD', maxParticles: 220 }, 2.7),
+      chispa: mk('vfx_punto', { speed: { min: 70, max: 200 }, lifespan: { min: 180, max: 380 }, scale: { start: 0.2, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0xffe27a], blendMode: 'ADD', maxParticles: 260 }, 2.7),
+      hielo: mk('vfx_punto', { speed: { min: 40, max: 150 }, lifespan: { min: 300, max: 600 }, scale: { start: 0.28, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0xbfeeff, 0x7fd4f0], blendMode: 'ADD', maxParticles: 160 }, 2.7),
+      violeta: mk('vfx_punto', { speed: { min: 50, max: 160 }, lifespan: { min: 200, max: 420 }, scale: { start: 0.26, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0xd2b6ff, 0xb98bff], blendMode: 'ADD', maxParticles: 160 }, 2.7)
+    };
+    let bloom = null, color = null;
+    if (webgl && !VFX_BAJO) {
+      try {
+        bloom = luz.postFX.addBloom(0xffffff, 1, 1, 0.9, 1.05, 4);
+        const cam = sc.cameras.main;
+        cam.postFX.addVignette(0.5, 0.5, 0.95, 0.3);
+        color = cam.postFX.addColorMatrix();
+      } catch (e) { bloom = null; color = null; }
+    }
+    vfx = { sc, webgl, sombra, luz, em, bloom, color, factor: VFX_BAJO ? 0.5 : 1, lento: 0, tPrev: performance.now(), fogonazos: [] };
+    vfxColor();
+  }
+  // Color de cada escenario (sutil): desierto cálido, ciudad gris, glaciar frío, selva verde, núcleo contrastado
+  function vfxColor() {
+    if (!vfx || !vfx.color) return;
+    const c = vfx.color; c.reset();
+    const tema = MAPA.tema || 'desierto';
+    if (tema === 'ciudad') { c.saturate(-0.22); c.contrast(0.08, true); }
+    else if (tema === 'artico') { c.saturate(-0.08); c.hue(-6, true); c.brightness(1.04, true); }
+    else if (tema === 'selva') { c.saturate(0.18); c.contrast(0.06, true); }
+    else if (tema === 'terminus') { c.contrast(0.14); c.saturate(0.08, true); }
+    else { c.saturate(0.14); c.contrast(0.06, true); }
+  }
+  const vfxN = n => Math.max(1, Math.round(n * (vfx ? vfx.factor : 1)));
+  function vfxCuadro() {
+    const v = vfx;
+    if (!v) return;
+    const S = v.sombra, L = v.luz;
+    S.clear(); L.clear();
+    // Partículas al ritmo del juego (quietas en pausa)
+    for (const k in v.em) v.em[k].timeScale = G.pausa ? 0 : Math.min(G.vel || 1, 2);
+
+    // Sombras suaves, con la luz arriba a la izquierda: torres (un bloque corrido), tropas y, más lejos, los aéreos
+    for (const t of G.torres) {
+      S.fillStyle(0x000000, 0.14).fillRoundedRect(t.x - 11, t.y - 9, 32, 32, 9);
+      S.fillStyle(0x000000, 0.2).fillRoundedRect(t.x - 13, t.y - 11, 29, 29, 6);
+    }
+    for (const e of G.enemigos) {
+      if (e.oculto) continue;
+      const jefe = !!e.def.jefe, grande = e.tipo === 'blindado' || e.tipo === 'nodriza' || e.tipo === 'calefactor';
+      const w = jefe ? 40 : grande ? 24 : 16, h = w * 0.62;
+      if (e.def.aereo) {
+        S.fillStyle(0x000000, 0.10).fillEllipse(e.x + 12, e.y + 16, w * 1.05, h * 1.05);
+        S.fillStyle(0x000000, 0.10).fillEllipse(e.x + 12, e.y + 16, w * 0.75, h * 0.75);
+      } else {
+        S.fillStyle(0x000000, 0.12).fillEllipse(e.x + 3, e.y + 4, w * 1.15, h * 1.15);
+        S.fillStyle(0x000000, 0.12).fillEllipse(e.x + 3, e.y + 4, w * 0.85, h * 0.85);
+      }
+    }
+
+    // Partículas según los efectos nuevos de este cuadro
+    for (const f of G.efectos) {
+      if (f._v) continue;
+      f._v = 1;
+      const em = v.em;
+      if (f.k === 'explosion') {
+        const z = f.e || 1;
+        em.fuego.explode(vfxN(8 * z), f.x, f.y); em.humo.explode(vfxN(5 * z), f.x, f.y); em.escombro.explode(vfxN(5 * z), f.x, f.y);
+        if (f.jefe) v.sc.cameras.main.shake(300, 0.004);   // solo al destruir un jefe
+      } else if (f.k === 'estallido') {
+        (f.color === 0xb98bff ? em.violeta : em.chispa).explode(vfxN(6), f.x, f.y);
+        if (f.r > 30) em.fuego.explode(vfxN(5), f.x, f.y);
+      } else if (f.k === 'hielo') em.hielo.explode(vfxN(f.r > 60 ? 14 : 8), f.x, f.y);
+      else if (f.k === 'polvo') em.polvo.explode(vfxN(4), f.x, f.y);
+      else if (f.k === 'chispa') em.chispa.explode(vfxN(3), f.x2, f.y2);
+      else if (f.k === 'rayo') em.chispa.explode(vfxN(4), f.x2, f.y2);
+      else if (f.k === 'traza') {
+        if (Math.random() < 0.45 * v.factor) em.chispa.explode(1, f.x2, f.y2);
+        v.fogonazos.push({ x: f.x1, y: f.y1, t0: G.t, r: 4 });
+      }
+    }
+    for (const p of G.proyectiles) {
+      if (p._v || p.espera > 0) continue;
+      p._v = 1;
+      v.fogonazos.push({ x: p.x, y: p.y, t0: G.t, r: p.k === 'plasma' ? 7 : 5, c: p.k === 'plasma' ? 0xb98bff : 0xffc46b });
+    }
+
+    // Capa de luz (aditiva, con brillo): haces, proyectiles, descargas, explosiones, fogonazos y destellos de daño
+    for (const t of G.torres) {
+      if (!t.haz || !t.activa) continue;
+      for (const h of [t.haz, ...(t.hacesExtra || [])]) {
+        const an = h.ang != null ? h.ang : t.ang, ox = t.x + Math.cos(an) * 16, oy = t.y + Math.sin(an) * 16;
+        L.lineStyle(h.ancho * 1.6, h.furia ? 0xff9a3a : 0xff3b3b, 0.24).lineBetween(ox, oy, h.x2, h.y2);
+        L.fillStyle(0xff6a5a, 0.45).fillCircle(h.x2, h.y2, 5 + h.ancho * 0.5);
+      }
+    }
+    for (const p of G.proyectiles) {
+      if (p.espera > 0) continue;
+      if (p.k === 'plasma') L.fillStyle(0xb98bff, 0.5).fillCircle(p.x, p.y, 10);
+      else { const a = p.ang || 0; L.fillStyle(0xffa62b, 0.55).fillCircle(p.x - Math.cos(a) * 8, p.y - Math.sin(a) * 8, 4.5); }
+    }
+    for (const f of G.efectos) {
+      const k = f.t / f.dur;
+      if (f.k === 'chispa' || f.k === 'rayo') L.lineStyle(7, f.color || 0x9fd8ff, 0.45 * (1 - k)).lineBetween(f.x1, f.y1, f.x2, f.y2);
+      else if (f.k === 'estallido') L.fillStyle(f.color, 0.42 * (1 - k)).fillCircle(f.x, f.y, f.r * (0.5 + 0.6 * k));
+      else if (f.k === 'explosion') { const z = f.e || 1; L.fillStyle(0xff8a1f, 0.6 * (1 - k)).fillCircle(f.x, f.y, (7 + 13 * k) * z); }
+      else if (f.k === 'traza') L.lineStyle(2.4, 0xfff3a0, 0.5 * (1 - k)).lineBetween(f.x1, f.y1, f.x2, f.y2);
+      else if (f.k === 'hielo') L.fillStyle(0xbfeeff, 0.28 * (1 - k)).fillCircle(f.x, f.y, f.r * (0.35 + 0.65 * k));
+      else if (f.k === 'pulso') L.lineStyle(5, f.color, 0.4 * (1 - k)).strokeCircle(f.x, f.y, f.r * (0.2 + 0.8 * k));
+    }
+    v.fogonazos = v.fogonazos.filter(q => G.t - q.t0 < 0.09);
+    for (const q of v.fogonazos) L.fillStyle(q.c || 0xfff0b0, 0.8 * (1 - (G.t - q.t0) / 0.09)).fillCircle(q.x, q.y, q.r);
+    for (const e of G.enemigos) {
+      if (e.tGolpe == null || e.oculto) continue;
+      const d = G.t - e.tGolpe;
+      if (d < 0.1) L.fillStyle(0xffffff, 0.22 * (1 - d / 0.1)).fillCircle(e.x, e.y, e.def.jefe ? 15 : 7);
+    }
+
+    // Rendimiento: con menos de ~38 cuadros por segundo durante 4 s, se apaga el brillo y bajan las partículas
+    const ahora = performance.now(), dt = (ahora - v.tPrev) / 1000; v.tPrev = ahora;
+    const fps = v.sc.game.loop.actualFps;
+    if (G.fase === 'jugando' && !G.pausa && fps < 38) v.lento += dt; else v.lento = Math.max(0, v.lento - dt);
+    if (v.lento > 4 && (v.bloom || v.factor > 0.5)) {
+      if (v.bloom) { try { v.luz.postFX.clear(); } catch (e) { /* nada */ } v.bloom = null; }
+      v.factor = 0.5; v.lento = 0;
+      aviso('Efectos visuales reducidos para mantener la fluidez');
+    }
+  }
+
   function dibujar() {
     const g = gDin;
     g.clear();
+    if (VFX) vfxCuadro();
 
     // Zonas de frío activas
     for (const t of G.torres) {
@@ -2704,6 +2852,7 @@
       txtBase = this.add.text(0, 0, 'BASE', estilo).setOrigin(1, 0).setResolution(resTxt());
       pintarMapa();
       gDin = this.add.graphics().setDepth(2);
+      if (VFX) vfxCrear(this);
       txtPrev = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '10px', fontStyle: 'bold', color: '#ffd23f', stroke: '#2a1a05', strokeThickness: 3 })
         .setOrigin(0.5, 1).setDepth(3).setResolution(resTxt(2)).setVisible(false);
       lupaCam = this.cameras.add(0, 0, 10, 10).setVisible(false).setBackgroundColor('#0b0f14');
