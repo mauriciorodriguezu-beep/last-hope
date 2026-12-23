@@ -902,8 +902,8 @@
       G.bajas++;
       G.guardado.bajasTotales++;
       SON.sfx(e.def.jefe ? 'grande' : e.tipo === 'blindado' || e.tipo === 'dron' ? 'explosion' : 'muerte', e.def.jefe || e.tipo === 'blindado' || e.tipo === 'dron' ? 0.6 : 1);
-      if (e.def.jefe) { G.efectos.push({ k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.9, e: 3, jefe: true }); aviso('¡' + e.def.nombre + ' destruido! +' + premio + 'cr'); }
-      else G.efectos.push(e.tipo === 'blindado' || e.tipo === 'dron' ? { k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.4 } : { k: 'polvo', x: e.x, y: e.y, t: 0, dur: 0.3 });
+      if (e.def.jefe) { G.efectos.push({ k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.9, e: 3, jefe: true, muere: e.tipo, ang: e.va }); aviso('¡' + e.def.nombre + ' destruido! +' + premio + 'cr'); }
+      else G.efectos.push(e.tipo === 'blindado' || e.tipo === 'dron' ? { k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.4, muere: e.tipo, ang: e.va } : { k: 'polvo', x: e.x, y: e.y, t: 0, dur: 0.3, muere: e.tipo, ang: e.va });
       flotar(e.x, e.y - 10, '+' + premio);
       if (e.def.cria) soltarCrias(e);
       resolverEnemigo(e);
@@ -2467,7 +2467,9 @@
     const tg = sc.make.graphics({ add: false });
     for (let i = 8; i >= 1; i--) tg.fillStyle(0xffffff, 0.16).fillCircle(16, 16, i * 2);   // punto suave
     tg.generateTexture('vfx_punto', 32, 32); tg.clear();
-    tg.fillStyle(0xffffff, 1).fillRect(0, 0, 6, 6); tg.generateTexture('vfx_cuadro', 6, 6);
+    tg.fillStyle(0xffffff, 1).fillRect(0, 0, 6, 6); tg.generateTexture('vfx_cuadro', 6, 6); tg.clear();
+    tg.fillStyle(0x7f93a6, 0.55).fillCircle(5, 5, 5); tg.fillStyle(0xffffff, 1).fillCircle(5, 5, 3.6); tg.generateTexture('vfx_copo', 10, 10); tg.clear();
+    tg.fillStyle(0xffffff, 0.5).fillRect(0, 0, 14, 2); tg.fillStyle(0xffffff, 1).fillRect(3, 0, 8, 2); tg.generateTexture('vfx_linea', 14, 2);
     tg.destroy();
     const sombra = sc.add.graphics().setDepth(1.9);
     const luz = sc.add.graphics().setDepth(2.6).setBlendMode(Phaser.BlendModes.ADD);
@@ -2479,7 +2481,12 @@
       fuego: mk('vfx_punto', { speed: { min: 20, max: 110 }, lifespan: { min: 250, max: 550 }, scale: { start: 0.55, end: 0.05 }, alpha: { start: 1, end: 0 }, tint: [0xfff3a0, 0xffb13b, 0xff6a1a], blendMode: 'ADD', maxParticles: 220 }, 2.7),
       chispa: mk('vfx_punto', { speed: { min: 70, max: 200 }, lifespan: { min: 180, max: 380 }, scale: { start: 0.2, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0xffe27a], blendMode: 'ADD', maxParticles: 260 }, 2.7),
       hielo: mk('vfx_punto', { speed: { min: 40, max: 150 }, lifespan: { min: 300, max: 600 }, scale: { start: 0.28, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0xbfeeff, 0x7fd4f0], blendMode: 'ADD', maxParticles: 160 }, 2.7),
-      violeta: mk('vfx_punto', { speed: { min: 50, max: 160 }, lifespan: { min: 200, max: 420 }, scale: { start: 0.26, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0xd2b6ff, 0xb98bff], blendMode: 'ADD', maxParticles: 160 }, 2.7)
+      violeta: mk('vfx_punto', { speed: { min: 50, max: 160 }, lifespan: { min: 200, max: 420 }, scale: { start: 0.26, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0xd2b6ff, 0xb98bff], blendMode: 'ADD', maxParticles: 160 }, 2.7),
+      // Estelas: humo de misiles y rastro del plasma (se emiten partícula a partícula detrás de cada proyectil)
+      estela: mk('vfx_punto', { speed: { min: 2, max: 10 }, lifespan: { min: 350, max: 600 }, scale: { start: 0.2, end: 0.55 }, alpha: { start: 0.45, end: 0 }, tint: 0xd8d4cc, maxParticles: 400 }, 2.5),
+      rastro: mk('vfx_punto', { speed: { min: 0, max: 6 }, lifespan: { min: 180, max: 320 }, scale: { start: 0.3, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: [0xd2b6ff, 0xb98bff], blendMode: 'ADD', maxParticles: 300 }, 2.6),
+      // Humo negro que sube de los restos de tanques y drones caídos
+      humoResto: mk('vfx_punto', { speedY: { min: -26, max: -12 }, speedX: { min: -6, max: 6 }, lifespan: { min: 900, max: 1500 }, scale: { start: 0.18, end: 0.7 }, alpha: { start: 0.4, end: 0 }, tint: 0x24211f, maxParticles: 260 }, 2.55)
     };
     let bloom = null, color = null;
     if (webgl && !VFX_BAJO) {
@@ -2490,28 +2497,135 @@
         color = cam.postFX.addColorMatrix();
       } catch (e) { bloom = null; color = null; }
     }
-    vfx = { sc, webgl, sombra, luz, em, bloom, color, factor: VFX_BAJO ? 0.5 : 1, lento: 0, tPrev: performance.now(), fogonazos: [] };
+    const marcas = sc.add.graphics().setDepth(1.85);   // quemaduras, cráteres y restos sobre el suelo
+    vfx = { sc, webgl, sombra, luz, marcas, em, bloom, color, factor: VFX_BAJO ? 0.5 : 1, lento: 0, tPrev: performance.now(),
+      fogonazos: [], quemas: [], restos: [], caidas: [], pendientes: [], amb: [], tHumo: 0 };
+    vfxPulsoCrear();
     vfxColor();
   }
   // Color de cada escenario (sutil): desierto cálido, ciudad gris, glaciar frío, selva verde, núcleo contrastado
   function vfxColor() {
-    if (!vfx || !vfx.color) return;
+    if (!vfx) return;
+    vfxAmbiente();
+    vfx.quemas = []; vfx.restos = []; vfx.caidas = []; vfx.pendientes = [];
+    if (!vfx.color) return;
     const c = vfx.color; c.reset();
     const tema = MAPA.tema || 'desierto';
     if (tema === 'ciudad') { c.saturate(-0.22); c.contrast(0.08, true); }
-    else if (tema === 'artico') { c.saturate(-0.08); c.hue(-6, true); c.brightness(1.04, true); }
+    else if (tema === 'nieve') { c.saturate(-0.08); c.hue(-6, true); c.brightness(1.04, true); }
     else if (tema === 'selva') { c.saturate(0.18); c.contrast(0.06, true); }
     else if (tema === 'terminus') { c.contrast(0.14); c.saturate(0.08, true); }
     else { c.saturate(0.14); c.contrast(0.06, true); }
   }
   const vfxN = n => Math.max(1, Math.round(n * (vfx ? vfx.factor : 1)));
+  // Ambiente de cada escenario: arena, humo y brasas, nieve, luciérnagas y hojas, chispas de circuitos
+  function vfxAmbiente() {
+    const v = vfx, sc = v.sc;
+    for (const a of v.amb) a.destroy();
+    v.amb = [];
+    const R = (x, y, w, h) => ({ type: 'random', source: new Phaser.Geom.Rectangle(x, y, w, h) });
+    const add = (tex, cfg, prof) => { const e = sc.add.particles(0, 0, tex, cfg).setDepth(prof); v.amb.push(e); return e; };
+    const f = v.factor, tema = MAPA.tema || 'desierto';
+    if (tema === 'nieve') {
+      add('vfx_copo', { emitZone: R(-30, -12, W + 40, 6), speedY: { min: 16, max: 36 }, speedX: { min: -14, max: 6 }, lifespan: 26000, scale: { min: 0.35, max: 0.8 }, alpha: { min: 0.6, max: 0.95 }, frequency: 80 / f, maxParticles: 340, advance: 24000 }, 2.85);
+    } else if (tema === 'desierto') {
+      add('vfx_linea', { emitZone: R(-24, 0, 12, H), speedX: { min: 90, max: 170 }, speedY: { min: -6, max: 6 }, lifespan: 5000, scale: { min: 0.6, max: 1.3 }, alpha: { start: 0.6, end: 0.1 }, tint: [0xfff4da, 0xffffff], frequency: 45 / f, maxParticles: 200, advance: 5000 }, 2.85);
+      add('vfx_punto', { emitZone: R(-24, 0, 12, H), speedX: { min: 40, max: 80 }, speedY: { min: -10, max: 10 }, lifespan: 8000, scale: { start: 0.5, end: 1.4 }, alpha: { start: 0.18, end: 0 }, tint: 0xa8884f, frequency: 400 / f, maxParticles: 40 }, 2.85);
+    } else if (tema === 'selva') {
+      add('vfx_punto', { emitZone: R(0, 0, W, H), speed: { min: 3, max: 14 }, lifespan: { min: 2500, max: 4200 }, scale: { start: 0.14, end: 0.04 }, alpha: { start: 1, end: 0 }, tint: [0xd8ff6a, 0xfff27a], blendMode: 'ADD', frequency: 200 / f, maxParticles: 60, advance: 4000 }, 2.75);
+      add('vfx_cuadro', { emitZone: R(0, -10, W, 6), speedY: { min: 10, max: 22 }, speedX: { min: -10, max: 10 }, rotate: { min: 0, max: 360 }, lifespan: 30000, scale: { min: 0.5, max: 0.9 }, alpha: 0.85, tint: [0x4f8a2e, 0x6fa83a, 0x9ac24a], frequency: 1100 / f, maxParticles: 40, advance: 28000 }, 2.85);
+    } else if (tema === 'terminus') {
+      add('vfx_punto', { emitZone: R(0, 0, W, H), speed: { min: 20, max: 60 }, lifespan: { min: 220, max: 480 }, scale: { start: 0.14, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0x5ff2ff, 0xffffff, 0xff5a7a], blendMode: 'ADD', frequency: 110 / f, quantity: 2, maxParticles: 120 }, 2.75);
+    } else if (tema === 'ciudad') {
+      // Tres columnas de humo con brasas en celdas libres (las mismas en cada partida de este mapa)
+      const libres = [];
+      for (let c = 0; c < W / C; c++) for (let r = 0; r < H / C; r++) if (!CAMINO.has(c + ',' + r) && !CAMINO.has((c + 1) + ',' + r) && !CAMINO.has((c - 1) + ',' + r) && !CAMINO.has(c + ',' + (r + 1)) && !CAMINO.has(c + ',' + (r - 1))) libres.push([c, r]);
+      for (let i = 0; i < 3 && libres.length; i++) {
+        const [c, r] = libres[(i * 7919 + 13) % libres.length];
+        const x = c * C + C / 2, y = r * C + C / 2;
+        add('vfx_punto', { x, y, speedY: { min: -26, max: -14 }, speedX: { min: -4, max: 8 }, lifespan: { min: 2600, max: 3600 }, scale: { start: 0.45, end: 2 }, alpha: { start: 0.5, end: 0 }, tint: 0x2a2624, frequency: 170 / f, maxParticles: 80 }, 2.8);
+        add('vfx_punto', { x, y, speedY: { min: -50, max: -26 }, speedX: { min: -10, max: 14 }, lifespan: { min: 1200, max: 2000 }, scale: { start: 0.1, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffb13b, 0xff6a1a], blendMode: 'ADD', frequency: 380 / f, maxParticles: 20 }, 2.8);
+      }
+    }
+  }
+  // Pulso rojo en los bordes y temblor al llegar un jefe (capa HTML sobre el mapa)
+  function vfxPulsoCrear() {
+    if ($('vfxPulso')) return;
+    const st = document.createElement('style');
+    st.textContent = '#vfxPulso{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;box-shadow:inset 0 0 90px 26px rgba(220,30,30,.8);background:rgba(50,0,0,.22)}' +
+      '#vfxPulso.on{animation:vfxPulso 1.7s ease-out}@keyframes vfxPulso{0%{opacity:0}12%{opacity:1}35%{opacity:.3}52%{opacity:.85}100%{opacity:0}}';
+    document.head.appendChild(st);
+    const par = $('mapa'), d = document.createElement('div');
+    d.id = 'vfxPulso';
+    if (getComputedStyle(par).position === 'static') par.style.position = 'relative';
+    par.appendChild(d);
+  }
+  function vfxPulso(fuerte) {
+    const d = $('vfxPulso');
+    if (d) { d.classList.remove('on'); void d.offsetWidth; d.classList.add('on'); }
+    vfx.sc.cameras.main.shake(fuerte ? 800 : 450, fuerte ? 0.006 : 0.0035);
+  }
+  // Retroceso: la torre que acaba de disparar se dibuja 1,8 px hacia atrás por 80 ms
+  function vfxConRetro(t, dibuja) {
+    const d = t.vRetro != null ? G.t - t.vRetro : 1;
+    if (!(d >= 0 && d < 0.08)) return dibuja();
+    const k = 1 - d / 0.08, ox = -Math.cos(t.ang || 0) * 1.8 * k, oy = -Math.sin(t.ang || 0) * 1.8 * k;
+    t.x += ox; t.y += oy; dibuja(); t.x -= ox; t.y -= oy;
+  }
+  function vfxDisparo(x, y) {
+    let mejor = null, dm = 24;
+    for (const t of G.torres) { const d = Math.hypot(t.x - x, t.y - y); if (d < dm) { dm = d; mejor = t; } }
+    if (mejor) mejor.vRetro = G.t;
+  }
+  function vfxExplosion(x, y, z) {
+    const em = vfx.em;
+    em.fuego.explode(vfxN(8 * z), x, y); em.humo.explode(vfxN(5 * z), x, y); em.escombro.explode(vfxN(5 * z), x, y);
+    vfx.fogonazos.push({ x, y, t0: G.t, r: 9 * z, c: 0xffb13b });
+    vfxQuema(x, y, 6 + 6 * z);
+  }
+  function vfxQuema(x, y, r, c) {
+    vfx.quemas.push({ x, y, r, t0: G.t, c: c || 0x15110e });
+    if (vfx.quemas.length > 140) vfx.quemas.shift();
+  }
+  // Marcas en el suelo y restos: se dibujan cada cuadro y se apagan solos
+  function vfxMarcas() {
+    const v = vfx, M = v.marcas;
+    M.clear();
+    v.quemas = v.quemas.filter(q => G.t >= q.t0 && G.t - q.t0 < 45);
+    for (const q of v.quemas) {
+      const a = 0.3 * Math.min(1, (45 - (G.t - q.t0)) / 10);
+      M.fillStyle(q.c, a * 0.55).fillCircle(q.x, q.y, q.r);
+      M.fillStyle(q.c, a).fillCircle(q.x, q.y, q.r * 0.55);
+    }
+    v.restos = v.restos.filter(r => G.t >= r.t0 && G.t - r.t0 < r.dura);
+    for (const r of v.restos) {
+      const edad = G.t - r.t0, a = Math.min(1, (r.dura - edad) / 3), cs = Math.cos(r.ang || 0), sn = Math.sin(r.ang || 0);
+      const caja2 = (hx, hy, w, h) => [[hx, hy], [hx + w, hy], [hx + w, hy + h], [hx, hy + h]].map(([px, py]) => ({ x: r.x + px * cs - py * sn, y: r.y + px * sn + py * cs }));
+      if (r.tipo === 'tanque' || r.tipo === 'jefe') {
+        const s2 = r.tipo === 'jefe' ? 1.9 : 1;
+        M.fillStyle(0x1d1b19, 0.85 * a).fillPoints(caja2(-9 * s2, -6 * s2, 18 * s2, 12 * s2), true);
+        M.fillStyle(0x2c2926, 0.9 * a).fillCircle(r.x, r.y, 4.5 * s2);
+        M.lineStyle(2.2 * s2, 0x2c2926, 0.9 * a).lineBetween(r.x, r.y, r.x + cs * 9 * s2 + sn * 3, r.y + sn * 9 * s2 - cs * 3);
+        if (edad < 4 && Math.random() < 0.35 * v.factor) v.em.humoResto.emitParticleAt(r.x + (Math.random() - 0.5) * 8 * s2, r.y + (Math.random() - 0.5) * 6 * s2, 1);
+        if (edad < 3) v.luz.fillStyle(0xff6a1a, 0.5 * (1 - edad / 3)).fillCircle(r.x + sn * 3, r.y - cs * 3, 2.5 * s2);
+      } else if (r.tipo === 'dron') {
+        M.fillStyle(0x24221f, 0.8 * a).fillCircle(r.x, r.y, 4);
+        M.lineStyle(1.6, 0x24221f, 0.8 * a).lineBetween(r.x - 6, r.y - 5, r.x + 6, r.y + 5).lineBetween(r.x - 6, r.y + 5, r.x + 6, r.y - 5);
+        if (edad < 2.5 && Math.random() < 0.25 * v.factor) v.em.humoResto.emitParticleAt(r.x, r.y, 1);
+      }
+    }
+  }
+
   function vfxCuadro() {
     const v = vfx;
     if (!v) return;
     const S = v.sombra, L = v.luz;
     S.clear(); L.clear();
     // Partículas al ritmo del juego (quietas en pausa)
-    for (const k in v.em) v.em[k].timeScale = G.pausa ? 0 : Math.min(G.vel || 1, 2);
+    const ts = G.pausa ? 0 : Math.min(G.vel || 1, 2);
+    for (const k in v.em) v.em[k].timeScale = ts;
+    for (const a of v.amb) a.timeScale = G.pausa ? 0 : 1;
+    vfxMarcas();
 
     // Sombras suaves, con la luz arriba a la izquierda: torres (un bloque corrido), tropas y, más lejos, los aéreos
     for (const t of G.torres) {
@@ -2538,24 +2652,77 @@
       const em = v.em;
       if (f.k === 'explosion') {
         const z = f.e || 1;
-        em.fuego.explode(vfxN(8 * z), f.x, f.y); em.humo.explode(vfxN(5 * z), f.x, f.y); em.escombro.explode(vfxN(5 * z), f.x, f.y);
-        if (f.jefe) v.sc.cameras.main.shake(300, 0.004);   // solo al destruir un jefe
-      } else if (f.k === 'estallido') {
+        if (f.muere === 'dron') {
+          // El dron cae girando hacia su sombra, ardiendo, y estalla al tocar el suelo
+          v.caidas.push({ x: f.x, y: f.y, ang: f.ang || 0, t0: G.t });
+          em.fuego.explode(vfxN(4), f.x, f.y);
+        } else {
+          vfxExplosion(f.x, f.y, z);
+          if (f.muere === 'blindado') v.restos.push({ x: f.x, y: f.y, ang: f.ang, tipo: 'tanque', t0: G.t, dura: 14 });
+          if (f.jefe) {
+            // Jefe: explosiones en cadena y casco quemado que queda humeando
+            v.sc.cameras.main.shake(500, 0.005);
+            for (let i = 1; i <= 4; i++) v.pendientes.push({ t: G.t + i * 0.22, x: f.x + (Math.random() - 0.5) * 34, y: f.y + (Math.random() - 0.5) * 26, z: 1.4 + Math.random() });
+            v.restos.push({ x: f.x, y: f.y, ang: f.ang, tipo: 'jefe', t0: G.t, dura: 25 });
+          }
+        }
+      }
+      else if (f.k === 'polvo' && f.muere) { em.polvo.explode(vfxN(4), f.x, f.y); em.chispa.explode(vfxN(3), f.x, f.y); em.escombro.explode(vfxN(2), f.x, f.y); } else if (f.k === 'estallido') {
         (f.color === 0xb98bff ? em.violeta : em.chispa).explode(vfxN(6), f.x, f.y);
         if (f.r > 30) em.fuego.explode(vfxN(5), f.x, f.y);
       } else if (f.k === 'hielo') em.hielo.explode(vfxN(f.r > 60 ? 14 : 8), f.x, f.y);
       else if (f.k === 'polvo') em.polvo.explode(vfxN(4), f.x, f.y);
-      else if (f.k === 'chispa') em.chispa.explode(vfxN(3), f.x2, f.y2);
+      else if (f.k === 'chispa') { em.chispa.explode(vfxN(3), f.x2, f.y2); vfxDisparo(f.x1, f.y1); }
       else if (f.k === 'rayo') em.chispa.explode(vfxN(4), f.x2, f.y2);
       else if (f.k === 'traza') {
         if (Math.random() < 0.45 * v.factor) em.chispa.explode(1, f.x2, f.y2);
         v.fogonazos.push({ x: f.x1, y: f.y1, t0: G.t, r: 4 });
+        vfxDisparo(f.x1, f.y1);
       }
+      else if (f.k === 'estallido' && f.color === 0xb98bff && f.r > 12) vfxQuema(f.x, f.y, 5, 0x1a1230);
     }
     for (const p of G.proyectiles) {
       if (p._v || p.espera > 0) continue;
       p._v = 1;
       v.fogonazos.push({ x: p.x, y: p.y, t0: G.t, r: p.k === 'plasma' ? 7 : 5, c: p.k === 'plasma' ? 0xb98bff : 0xffc46b });
+      vfxDisparo(p.x, p.y);
+    }
+    // Estelas detrás de cada proyectil en vuelo (en calidad baja, un cuadro sí y otro no)
+    v.par = !v.par;
+    if (!G.pausa && (v.factor >= 1 || v.par)) for (const p of G.proyectiles) {
+      if (p.espera > 0) continue;
+      const a = p.ang || 0;
+      if (p.k === 'plasma') v.em.rastro.emitParticleAt(p.x, p.y, 1);
+      else v.em.estela.emitParticleAt(p.x - Math.cos(a) * 9, p.y - Math.sin(a) * 9, 1);
+    }
+    // Explosiones en cadena pendientes (jefes)
+    v.pendientes = v.pendientes.filter(q => { if (G.t >= q.t) { vfxExplosion(q.x, q.y, q.z); return false; } return G.t >= q.t - 2; });
+    // Drones cayendo: giran, se achican hacia su sombra y estallan al tocar el suelo
+    v.caidas = v.caidas.filter(c => {
+      const k = (G.t - c.t0) / 0.55;
+      if (k < 0) return false;
+      const x = c.x + 12 * k, y = c.y + 16 * k * k, giro = c.ang + k * 9, sc2 = 1 - 0.35 * k, cs = Math.cos(giro), sn = Math.sin(giro);
+      if (k >= 1) {
+        vfxExplosion(c.x + 12, c.y + 16, 0.8);
+        v.restos.push({ x: c.x + 12, y: c.y + 16, ang: c.ang, tipo: 'dron', t0: G.t, dura: 9 });
+        return false;
+      }
+      S.lineStyle(2.4 * sc2, 0x1d1b19, 0.95).lineBetween(x - cs * 7 * sc2, y - sn * 7 * sc2, x + cs * 7 * sc2, y + sn * 7 * sc2).lineBetween(x + sn * 7 * sc2, y - cs * 7 * sc2, x - sn * 7 * sc2, y + cs * 7 * sc2);
+      if (!G.pausa) v.em.fuego.emitParticleAt(x, y, 1);
+      return true;
+    });
+    // Llegada de un jefe: pulso rojo y temblor
+    for (const e of G.enemigos) if (e.def.jefe && !e._vj) { e._vj = 1; if (G.fase === 'jugando') vfxPulso(e.tipo === 'jefeFinal'); }
+    // Torres con vida: luz de estado que parpadea y arcos sueltos en las de electricidad
+    for (const t of G.torres) {
+      const on = !(t.apagada > 0), parp = Math.sin(G.t * 3 + t.x * 0.37 + t.y * 0.11) > 0.55;
+      L.fillStyle(on ? 0x6dff8a : 0xff4a4a, parp ? 0.75 : 0.2).fillCircle(t.x + 11, t.y - 11, 1.4);
+      if ((t.tipo === 'rayo' || t.tipo === 'tesla') && on && Math.sin(G.t * 2.3 + t.x * 0.13) > 0.93) {
+        const a0 = G.t * 11 + t.y, r1 = 12, r2 = 19;
+        L.lineStyle(1.3, 0x9fd8ff, 0.85).lineBetween(t.x + Math.cos(a0) * r1, t.y + Math.sin(a0) * r1, t.x + Math.cos(a0 + 0.35) * r2, t.y + Math.sin(a0 + 0.35) * r2)
+          .lineBetween(t.x + Math.cos(a0 + 0.35) * r2, t.y + Math.sin(a0 + 0.35) * r2, t.x + Math.cos(a0 + 0.6) * (r2 - 3), t.y + Math.sin(a0 + 0.6) * (r2 - 3));
+      }
+      if (t.tipo === 'laser' && t.haz && t.activa) { const an = t.ang || 0; L.fillStyle(0xff4d4d, 0.55 + 0.25 * Math.sin(G.t * 30)).fillCircle(t.x + Math.cos(an) * 16, t.y + Math.sin(an) * 16, 4); }
     }
 
     // Capa de luz (aditiva, con brillo): haces, proyectiles, descargas, explosiones, fogonazos y destellos de daño
@@ -2661,7 +2828,7 @@
       const parpadeo = Math.sin((G.t - m.t0) * 6) > 0.4;
       g.fillStyle(parpadeo ? 0xff4a3a : 0x7a2a22, 1).fillCircle(m.x, m.y, 1.1);
     }
-    for (const t of G.torres) dibujarTorre(g, t, 1);
+    for (const t of G.torres) { if (VFX) vfxConRetro(t, () => dibujarTorre(g, t, 1)); else dibujarTorre(g, t, 1); }
     // Torres apagadas por un pulso EMP: velo gris y chispas azules
     for (const t of G.torres) {
       if (!(t.apagada > 0)) continue;
@@ -3824,5 +3991,5 @@
   }
 
   // Acceso para pruebas automáticas y para la consola del navegador
-  window.TD = { lupa: mostrarLupa, G, D, W, H, renderer: () => juego.renderer.type === Phaser.CANVAS ? 'canvas' : 'webgl', fijarZoom, cargarMapa, ponerModo: m => { modo = m; fijarTotal(); }, gruposDe, vigilarLienzo, multVida, construir, mejorar, mejoraSiguiente, vender, iniciarOleada, avanzar, nuevaPartida, torreEn, puedeConstruir, ajustar };
+  window.TD = { vfx: () => vfx, lupa: mostrarLupa, G, D, W, H, renderer: () => juego.renderer.type === Phaser.CANVAS ? 'canvas' : 'webgl', fijarZoom, cargarMapa, ponerModo: m => { modo = m; fijarTotal(); }, gruposDe, vigilarLienzo, multVida, construir, mejorar, mejoraSiguiente, vender, iniciarOleada, avanzar, nuevaPartida, torreEn, puedeConstruir, ajustar };
 })();
