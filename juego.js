@@ -304,8 +304,12 @@
   // MODO PRUEBA (?prueba en la dirección): todo abierto, créditos iniciales, vida y premio ajustables,
   // y nada se guarda (ni progreso, ni estadísticas, ni partida en curso).
   const PRUEBA = /[?&]prueba/.test(location.search);
-  const VFX = /[?&]vfx/.test(location.search);          // prueba visual (ver bloque VFX)
-  const VFX_BAJO = /[?&]vfx=bajo/.test(location.search);
+  // Efectos visuales (bloque VFX): activos para todos desde v0.28. ?vfx=no los apaga (para comparar o si algo falla).
+  // Calidad: "alto" (todo) o "bajo" (sin brillo, viñeta ni color, y menos partículas); se elige en el menú y se
+  // recuerda en td_graficos. ?vfx=bajo fuerza la baja.
+  const VFX = !/[?&]vfx=no/.test(location.search);
+  let VFX_BAJO = /[?&]vfx=bajo/.test(location.search);
+  try { if (localStorage.getItem('td_graficos') === 'bajo') VFX_BAJO = true; } catch (e) { /* nada */ }
   const AJ = { creditos: 20000, vida: 100, premio: 100 };
   try { Object.assign(AJ, JSON.parse(localStorage.getItem('td_prueba') || '{}')); } catch (e) { /* nada */ }
   const multPrueba = k => PRUEBA ? AJ[k] / 100 : 1;
@@ -2488,19 +2492,27 @@
       // Humo negro que sube de los restos de tanques y drones caídos
       humoResto: mk('vfx_punto', { speedY: { min: -26, max: -12 }, speedX: { min: -6, max: 6 }, lifespan: { min: 900, max: 1500 }, scale: { start: 0.18, end: 0.7 }, alpha: { start: 0.4, end: 0 }, tint: 0x24211f, maxParticles: 260 }, 2.55)
     };
-    let bloom = null, color = null;
-    if (webgl && !VFX_BAJO) {
-      try {
-        bloom = luz.postFX.addBloom(0xffffff, 1, 1, 0.9, 1.05, 4);
-        const cam = sc.cameras.main;
-        cam.postFX.addVignette(0.5, 0.5, 0.95, 0.3);
-        color = cam.postFX.addColorMatrix();
-      } catch (e) { bloom = null; color = null; }
-    }
     const marcas = sc.add.graphics().setDepth(1.85);   // quemaduras, cráteres y restos sobre el suelo
-    vfx = { sc, webgl, sombra, luz, marcas, em, bloom, color, factor: VFX_BAJO ? 0.5 : 1, lento: 0, tPrev: performance.now(),
+    vfx = { sc, webgl, sombra, luz, marcas, em, bloom: null, color: null, factor: 1, lento: 0, tPrev: performance.now(),
       fogonazos: [], quemas: [], restos: [], caidas: [], pendientes: [], amb: [], tHumo: 0 };
     vfxPulsoCrear();
+    vfxCalidad(VFX_BAJO);
+  }
+  // Aplica la calidad: en "alto" brillo de la capa de luz, viñeta y color de cámara (solo WebGL) y partículas completas
+  function vfxCalidad(bajo) {
+    const v = vfx;
+    if (!v) return;
+    const cam = v.sc.cameras.main;
+    try { v.luz.postFX.clear(); cam.postFX.clear(); } catch (e) { /* nada */ }
+    v.bloom = null; v.color = null; v.lento = 0;
+    v.factor = bajo ? 0.5 : 1;
+    if (v.webgl && !bajo) {
+      try {
+        v.bloom = v.luz.postFX.addBloom(0xffffff, 1, 1, 0.9, 1.05, 4);
+        cam.postFX.addVignette(0.5, 0.5, 0.95, 0.3);
+        v.color = cam.postFX.addColorMatrix();
+      } catch (e) { v.bloom = null; v.color = null; }
+    }
     vfxColor();
   }
   // Color de cada escenario (sutil): desierto cálido, ciudad gris, glaciar frío, selva verde, núcleo contrastado
@@ -3455,6 +3467,27 @@
     try { localStorage.setItem('td_prueba', JSON.stringify(AJ)); } catch (e) { /* nada */ }
   }
 
+  // Botón de calidad gráfica en el menú (se agrega por código junto a Música y Efectos)
+  function pintarGraficos() {
+    if (!VFX) return;
+    let b = $('veloGraficos');
+    if (!b) {
+      const cont = $('veloAudio');
+      if (!cont) return;
+      b = document.createElement('button');
+      b.id = 'veloGraficos';
+      cont.style.flexWrap = 'wrap'; cont.style.justifyContent = 'center';
+      cont.appendChild(b);
+      b.addEventListener('click', () => {
+        VFX_BAJO = !VFX_BAJO;
+        try { localStorage.setItem('td_graficos', VFX_BAJO ? 'bajo' : 'alto'); } catch (e) { /* nada */ }
+        vfxCalidad(VFX_BAJO);
+        pintarGraficos();
+      });
+    }
+    b.textContent = 'Gráficos: ' + (VFX_BAJO ? 'bajo' : 'alto');
+  }
+
   function pintarModos() {
     const cont = $('veloModos'), m = D.mapas[mapaElegido] || MAPA, rec = G.guardado.recordInfinito[mapaElegido] || 0;
     cont.innerHTML = '';
@@ -3530,7 +3563,7 @@
     $('veloSub').textContent = PRUEBA ? 'MODO PRUEBA · elige un escenario' : 'Elige un escenario';
     if (PRUEBA) pintarPrueba();
     mapaElegido = mapaId; modoElegido = modo;
-    pintarSelector(); pintarModos(); pintarLore();
+    pintarSelector(); pintarModos(); pintarLore(); pintarGraficos();
     $('veloDatos').innerHTML = g.partidas
       ? '<div><b>' + cr(g.bajasTotales) + '</b><span>enemigos eliminados</span></div><div><b>' + g.victorias + '</b><span>victorias</span></div><div><b>' + (g.victorias ? g.mejorVidas : '—') + '</b><span>mejor resultado (vidas)</span></div>'
       : '<p>Defiende la base. Ubica torres en cualquier lugar del campo y ponlas pegadas entre sí: cargan un combo, un ataque especial que se dispara solo.</p>';
