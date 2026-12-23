@@ -618,6 +618,7 @@
       enfria: 0, ang: -Math.PI / 2, tCong: 0, sin: []
     };
     calcular(t);
+    t.tNace = G.t;   // v0.33: anillo de aparición al construir
     G.torres.push(t);
     recalcularSinergias();
     const nuevos = G.enlaces.filter(en => en.torres.includes(t) && !en.trio);
@@ -708,6 +709,17 @@
   }
   // Enemigos de la oleada n. Las primeras vienen escritas en datos.js; las demás se generan con una
   // pauta fija que crece con el número de oleada (bloque "generador" de datos.js).
+  // Resumen de una oleada para el panel ("20 Androide · 12 Tanque autónomo · 1 Coloso"), guardado por número de oleada
+  let resumenCache = { n: -1, mapa: null, txt: '' };
+  function resumenOleada(n) {
+    if (resumenCache.n === n && resumenCache.mapa === MAPA) return resumenCache.txt;
+    const cuenta = {};
+    try { for (const q of gruposDe(n)) cuenta[q.tipo] = (cuenta[q.tipo] || 0) + (q.n || 1); } catch (e) { /* nada */ }
+    const txt = Object.keys(cuenta).sort((a, b) => (D.enemigos[b].jefe ? 1 : 0) - (D.enemigos[a].jefe ? 1 : 0) || cuenta[b] - cuenta[a])
+      .map(k => cuenta[k] + ' ' + D.enemigos[k].nombre).join(' · ');
+    resumenCache = { n, mapa: MAPA, txt };
+    return txt;
+  }
   function gruposDe(n) {
     const lista = MAPA.oleadas[n - 1];
     const final = modo !== 'infinito' && n === TOTAL_OLEADAS;
@@ -1241,6 +1253,7 @@
         const quita = titan ? Math.max(0, G.vidas - 1) : (e.quita || e.def.vidas || 1);
         if (titan) G.est.titanEscapo = true;
         G.vidas -= quita;
+        G.tGolpeBase = G.t;
         G.est.vidasPerdidas += Math.min(quita, Math.max(0, G.vidas + quita));
         SON.sfx('vida');
         aviso(titan ? '¡El Titán llegó a la base! Te deja con 1 vida' : e.def.jefe ? '¡El ' + e.def.nombre + ' llegó a la base! −' + quita + ' vidas' : 'Un enemigo llegó a la base', titan);
@@ -1905,15 +1918,19 @@
       return;
     }
     // Base: búnker de hormigón en el borde derecho
-    const bx = W - 24, by = fin.y - 24;
-    g.fillStyle(COL.sombra, 0.28).fillRoundedRect(bx + 3, by + 4, 26, 48, 3);
-    g.fillStyle(0x9a9ea3, 1).fillRoundedRect(bx, by, 26, 48, 3);
-    g.lineStyle(1.5, 0x55595e, 1).strokeRoundedRect(bx, by, 26, 48, 3);
-    g.fillStyle(0xb9bdc2, 1).fillRect(bx + 5, by + 5, 16, 38);
-    g.lineStyle(1, 0x6f7378, 1).strokeRect(bx + 5, by + 5, 16, 38);
-    for (let k = 0; k < 6; k++) g.fillStyle(k % 2 ? 0x222222 : 0xf1c40f, 1).fillRect(bx, by + 12 + k * 4, 4, 4);
-    g.fillStyle(0x1f6fc2, 1).fillCircle(bx + 13, by + 24, 4.5);
-    g.fillStyle(0x8fc8ff, 1).fillCircle(bx + 12, by + 23, 2);
+    // v0.31: búnker más grande, con muros laterales y antena
+    const bx = W - 36, by = fin.y - 32;
+    g.fillStyle(COL.sombra, 0.3).fillRoundedRect(bx + 3, by + 5, 34, 64, 4);
+    g.fillStyle(0x7d8186, 1).fillRect(bx - 6, by - 4, 10, 8).fillRect(bx - 6, by + 60, 10, 8);   // muros de contención
+    g.fillStyle(0x9a9ea3, 1).fillRoundedRect(bx, by, 34, 64, 4);
+    g.lineStyle(1.8, 0x55595e, 1).strokeRoundedRect(bx, by, 34, 64, 4);
+    g.fillStyle(0xb9bdc2, 1).fillRect(bx + 6, by + 6, 22, 52);
+    g.lineStyle(1, 0x6f7378, 1).strokeRect(bx + 6, by + 6, 22, 52);
+    for (let k = 0; k < 8; k++) g.fillStyle(k % 2 ? 0x222222 : 0xf1c40f, 1).fillRect(bx, by + 16 + k * 4, 5, 4);
+    g.fillStyle(0x3c4046, 1).fillRect(bx + 10, by + 10, 14, 4).fillRect(bx + 10, by + 50, 14, 4);   // ventilaciones
+    g.fillStyle(0x15324f, 1).fillCircle(bx + 17, by + 32, 8);
+    g.fillStyle(0x1f6fc2, 1).fillCircle(bx + 17, by + 32, 6);
+    g.fillStyle(0x8fc8ff, 1).fillCircle(bx + 15.5, by + 30.5, 2.4);
   }
 
   // Repinta el terreno del escenario actual y ubica los rótulos
@@ -1934,7 +1951,7 @@
       return o;
     });
     if (baseCentral()) txtBase.setOrigin(0.5, 1).setPosition(fin.x, fin.y - RADIO_BASE - 3).setColor(TM.texto);
-    else txtBase.setOrigin(1, 0).setPosition(W - 3, fin.y - 36).setColor(TM.texto);
+    else txtBase.setOrigin(1, 0).setPosition(W - 3, fin.y - 46).setColor(TM.texto);
   }
 
   function circuloPunteado(g, x, y, r, color, alfa, ancho) {
@@ -2136,7 +2153,19 @@
     }
   }
 
+  // v0.32 — Base de cada torre: forma (lados/círculo/cuadrado), colores de la losa y acento del tipo
+  const BASE_TORRE = {
+    ametralladora: { color: 0x8f927f, luz: 0xa9ac97, acento: 0x8c9b58 },
+    crio:          { circulo: true, color: 0x8d9aa3, luz: 0xb4c6d0, acento: 0x7fd8ff },
+    plasma:        { lados: 8, giro: Math.PI / 8, esc: 1.06, color: 0x8b879b, luz: 0xa8a3bb, acento: 0xb98bff },
+    misiles:       { lados: 6, giro: 0, esc: 1.1, color: 0x8a9296, luz: 0xa6aeb2, acento: 0xff8a3a },
+    minas:         { circulo: true, color: 0x8f8a6c, luz: 0xa9a382, acento: 0xd9b84a },
+    laser:         { lados: 4, giro: 0, esc: 1.32, color: 0x8e8688, luz: 0xa89fa1, acento: 0xff4d4d },
+    rayo:          { lados: 6, giro: Math.PI / 6, esc: 1.1, color: 0x8a8580, luz: 0xa49e98, acento: 0xd08a4a }
+  };
   function dibujarTorre(g, t, alfa) {
+    const dn = G.t - (t.tNace == null ? -9 : t.tNace);
+    if (dn >= 0 && dn < 0.5 && alfa >= 1) { const q = dn / 0.5; g.lineStyle(2.5 * (1 - q), 0xffffff, 0.9 * (1 - q)).strokeCircle(t.x, t.y, 14 + 16 * q); }
     if (D.torres[t.tipo].combo) {
       // Torre combo: se dibuja al mismo tamaño que las demás (30 px) y se distingue por un aura magenta que late
       const late = (Math.sin(G.t * 3 + t.x) + 1) / 2;
@@ -2147,16 +2176,41 @@
       g.scaleCanvas(30 / 36, 30 / 36);
       dibujarTorreCombo(g, Object.assign({}, t, { x: 0, y: 0 }), alfa);
       g.restore();
+      // v0.32: dos chispas que orbitan y una estrella por cada nivel de fusión comprado
+      for (let i = 0; i < 2; i++) {
+        const an = G.t * 2.2 + i * Math.PI + t.x * 0.01, ox = t.x + Math.cos(an) * 20, oy = t.y + Math.sin(an) * 20;
+        g.fillStyle(0xff7ad9, 0.35 * alfa).fillCircle(ox, oy, 3.2);
+        g.fillStyle(0xffe0f5, 0.95 * alfa).fillCircle(ox, oy, 1.4);
+      }
+      const nf = (t.niv && t.niv.nivelFusion) || 0;
+      for (let i = 0; i < nf; i++) {
+        const sx = t.x - (nf - 1) * 4 + i * 8, sy = t.y - 19;
+        const pts = Array.from({ length: 10 }, (_, k) => { const an = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 1.6 : 3.8; return { x: sx + Math.cos(an) * r, y: sy + Math.sin(an) * r }; });
+        g.fillStyle(0xffd23f, alfa).fillPoints(pts, true);
+        g.lineStyle(0.8, 0x5a3a00, alfa).strokePoints(pts, true);
+      }
       return;
     }
     const x = t.x, y = t.y, crio = t.tipo === 'crio';
-    // Losa de hormigón con pernos
-    g.fillStyle(COL.sombra, 0.25 * alfa).fillRoundedRect(x - 13, y - 12, 31, 31, 5);
-    g.fillStyle(crio ? 0x8d959b : t.tipo === 'plasma' ? 0x8b879b : t.tipo === 'misiles' ? 0x8a9296 : COL.losa, alfa).fillRoundedRect(x - 15, y - 15, 30, 30, 5);
-    g.lineStyle(1.5, COL.losaBorde, alfa).strokeRoundedRect(x - 15, y - 15, 30, 30, 5);
-    g.lineStyle(1, COL.losaLuz, 0.8 * alfa).lineBetween(x - 11, y - 13.5, x + 11, y - 13.5).lineBetween(x - 13.5, y - 11, x - 13.5, y + 11);
-    g.fillStyle(COL.losaBorde, alfa);
-    for (const [dx, dy] of [[-11, -11], [11, -11], [-11, 11], [11, 11]]) g.fillCircle(x + dx, y + dy, 1.3);
+    // v0.32: base de forma propia por tipo, que crece y se adorna con las mejoras
+    const max = maxMejoras(t.tipo) || 1, prog = Math.min(1, (t.nivel || 0) / max), etapa = prog >= 1 ? 3 : prog >= 0.6 ? 2 : prog >= 0.3 ? 1 : 0;
+    const B = BASE_TORRE[t.tipo] || BASE_TORRE.ametralladora, R = 15 + etapa * 0.8;
+    const forma = (r, dx, dy) => B.lados ? Array.from({ length: B.lados }, (_, i) => { const an = B.giro + i * Math.PI * 2 / B.lados; return { x: x + dx + Math.cos(an) * r, y: y + dy + Math.sin(an) * r }; }) : null;
+    const losa = (r, dx, dy, col, a2, borde, gr) => {
+      const pts = forma(r, dx, dy);
+      if (pts) { g.fillStyle(col, a2).fillPoints(pts, true); if (borde != null) g.lineStyle(gr, borde, a2).strokePoints(pts, true); }
+      else if (B.circulo) { g.fillStyle(col, a2).fillCircle(x + dx, y + dy, r); if (borde != null) g.lineStyle(gr, borde, a2).strokeCircle(x + dx, y + dy, r); }
+      else { const h = r; g.fillStyle(col, a2).fillRoundedRect(x + dx - h, y + dy - h, h * 2, h * 2, 5); if (borde != null) g.lineStyle(gr, borde, a2).strokeRoundedRect(x + dx - h, y + dy - h, h * 2, h * 2, 5); }
+    };
+    const rL = B.lados ? R * B.esc : B.circulo ? R * 0.98 : R;
+    losa(rL, 2, 3, COL.sombra, 0.25 * alfa);
+    losa(rL, 0, 0, B.color, alfa, COL.losaBorde, 1.5);
+    losa(rL - 3.5, 0, 0, B.luz, 0.55 * alfa, null, 0);
+    // Franja de color del tipo: aparece con la primera etapa y se ensancha
+    if (etapa >= 1) { g.lineStyle(1 + etapa * 0.6, B.acento, 0.9 * alfa); const pts = forma(rL - 1.2, 0, 0); if (pts) g.strokePoints(pts, true); else if (B.circulo) g.strokeCircle(x, y, rL - 1.2); else g.strokeRoundedRect(x - rL + 1.2, y - rL + 1.2, (rL - 1.2) * 2, (rL - 1.2) * 2, 4); }
+    // Pernos o placas en las esquinas
+    g.fillStyle(etapa >= 2 ? B.acento : COL.losaBorde, alfa);
+    for (let i = 0; i < 4; i++) { const an = Math.PI / 4 + i * Math.PI / 2, rr = rL * (B.circulo ? 0.78 : 0.82); g.fillCircle(x + Math.cos(an) * rr, y + Math.sin(an) * rr, etapa >= 2 ? 2 : 1.3); }
 
     if (t.tipo === 'plasma') {
       // Emisor de plasma: cañón corto y grueso con núcleo violeta que late
@@ -2280,6 +2334,12 @@
       g.fillStyle(0x3a2a10, alfa).fillRect(px - 1.5, y + 10, 3, 3.6);
       g.fillStyle(COL.oro, alfa).fillRect(px - 0.9, y + 10.6, 1.8, 2.4);
     }
+    // Al máximo: borde dorado que brilla
+    if (etapa === 3 && !t.berserk) {
+      const k = (Math.sin(G.t * 2.5 + x) + 1) / 2;
+      g.lineStyle(1.4, COL.oro, (0.5 + 0.4 * k) * alfa);
+      const pts = forma(rL + 1.5, 0, 0); if (pts) g.strokePoints(pts, true); else if (B.circulo) g.strokeCircle(x, y, rL + 1.5); else g.strokeRoundedRect(x - rL - 1.5, y - rL - 1.5, (rL + 1.5) * 2, (rL + 1.5) * 2, 6);
+    }
     // Berserk: marco rojo que late, medidor de carga alrededor y destello al disparar
     if (t.berserk) {
       const k = (Math.sin(G.t * 5) + 1) / 2, c = Math.min(1, t.bCarga || 0), hace = G.t - (t.tBerserk == null ? -9 : t.tBerserk);
@@ -2295,6 +2355,10 @@
     }
   }
 
+  // v0.30 — Lectura de enemigos: escala del dibujo y color de identidad por tipo (marca en el suelo)
+  const ESC_ENEMIGO = { soldado: 1.35, corredor: 1.35, blindado: 1.3, dron: 1.3, infiltrador: 1.35, calefactor: 1.25, nodriza: 1.2, saboteador: 1.25, jefe: 1.15, jefeFinal: 1.2 };
+  const RADIO_MARCA = { soldado: 8, corredor: 9, blindado: 12, dron: 10, infiltrador: 8, calefactor: 11, nodriza: 17, saboteador: 11, jefe: 20, jefeFinal: 20 };
+  const COLOR_TIPO = { soldado: 0xff5a4a, corredor: 0xffd23f, blindado: 0xff8a2a, dron: 0x5fd0ff, infiltrador: 0xb47cff, calefactor: 0xff6a1a, nodriza: 0x8fe35a, saboteador: 0x4aa8ff, jefe: 0xff2a2a, jefeFinal: 0xffd23f };
   function dibujarEnemigo(g, e) {
     const x = e.x, y = e.y, blind = e.tipo === 'blindado', jefe = !!e.def.jefe;
     // Giro suave en las curvas (solo visual)
@@ -2483,6 +2547,10 @@
     tg.fillStyle(0xffffff, 1).fillRect(0, 0, 6, 6); tg.generateTexture('vfx_cuadro', 6, 6); tg.clear();
     tg.fillStyle(0x7f93a6, 0.55).fillCircle(5, 5, 5); tg.fillStyle(0xffffff, 1).fillCircle(5, 5, 3.6); tg.generateTexture('vfx_copo', 10, 10); tg.clear();
     tg.fillStyle(0xffffff, 0.5).fillRect(0, 0, 14, 2); tg.fillStyle(0xffffff, 1).fillRect(3, 0, 8, 2); tg.generateTexture('vfx_linea', 14, 2);
+    // Luz suave para la noche del Núcleo: degradado radial blanco (borra la oscuridad)
+    { const c = document.createElement('canvas'); c.width = c.height = 128; const x2 = c.getContext('2d'); const gr = x2.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x2.fillStyle = gr; x2.fillRect(0, 0, 128, 128);
+      if (!sc.textures.exists('vfx_luzSuave')) sc.textures.addCanvas('vfx_luzSuave', c); }
     tg.destroy();
     const sombra = sc.add.graphics().setDepth(1.9);
     const luz = sc.add.graphics().setDepth(2.6).setBlendMode(Phaser.BlendModes.ADD);
@@ -2507,6 +2575,59 @@
     vfxPulsoCrear();
     vfxCalidad(VFX_BAJO);
   }
+  // v0.34 — Noche en el Núcleo: una capa oscura sobre el suelo (debajo de torres y enemigos, que siguen legibles)
+  // con "agujeros" de luz: el camino tenue (fijo) y, cada cuadro, torres, base, disparos, haces y explosiones.
+  const NOCHE = { color: 0x03050c, alfa: 0.62, m: 12 };   // m: margen para que no quede un borde claro
+  function vfxNocheConfig() {
+    const v = vfx; if (!v) return;
+    const activa = MAPA.tema === 'terminus';
+    if (!activa) { if (v.noche) { v.noche.rt.setVisible(false); } return; }
+    if (!v.noche) {
+      const m = NOCHE.m, rt = v.sc.add.renderTexture(-m, -m, W + 2 * m, H + 2 * m).setOrigin(0, 0).setDepth(1.95);
+      const fijo = v.sc.make.renderTexture({ x: 0, y: 0, width: W + 2 * m, height: H + 2 * m }, false).setOrigin(0, 0);
+      const brocha = v.sc.make.image({ key: 'vfx_luzSuave', add: false }).setOrigin(0.5);
+      v.noche = { rt, fijo, brocha };
+    }
+    const N = v.noche, b = N.brocha;
+    N.rt.setVisible(true);
+    N.fijo.clear(); N.fijo.fill(NOCHE.color, NOCHE.alfa);
+    // Camino: franja tenue de luz cada 14 px a lo largo de cada ruta
+    b.setAlpha(0.42).setScale(22 / 64);
+    for (const R of RUTAS) {
+      const P = R.puntos;
+      for (let i = 0; i + 1 < P.length; i++) {
+        const a = P[i], c = P[i + 1], L = Math.hypot(c.x - a.x, c.y - a.y), n = Math.max(1, Math.round(L / 14));
+        for (let k = 0; k <= n; k++) { b.setPosition(NOCHE.m + a.x + (c.x - a.x) * k / n, NOCHE.m + a.y + (c.y - a.y) * k / n); N.fijo.erase(b); }
+      }
+    }
+    b.setAlpha(1);
+  }
+  function vfxNoche() {
+    const v = vfx, N = v && v.noche;
+    if (!N || !N.rt.visible) return;
+    const rt = N.rt, b = N.brocha, bajo = v.factor < 1;
+    rt.clear(); rt.draw(N.fijo);
+    const luz = (x, y, r, a) => { b.setPosition(x + NOCHE.m, y + NOCHE.m).setScale(r / 64).setAlpha(a); rt.erase(b); };
+    const cb = centroBase(); luz(cb.x, cb.y, 70, 1);
+    for (const t of G.torres) luz(t.x, t.y, t.activa ? 46 : 34, t.activa ? 0.9 : 0.6);
+    if (!bajo) {
+      let n = 0;
+      for (const p of G.proyectiles) { if (p.espera > 0 || n++ > 40) continue; luz(p.x, p.y, 26, 0.7); }
+      for (const t of G.torres) {
+        if (!t.haz || !t.activa) continue;
+        for (const h of [t.haz, ...(t.hacesExtra || [])]) {
+          const an = h.ang != null ? h.ang : t.ang, ox = t.x + Math.cos(an) * 16, oy = t.y + Math.sin(an) * 16, L = Math.hypot(h.x2 - ox, h.y2 - oy), k = Math.max(1, Math.round(L / 22));
+          for (let i = 0; i <= k; i++) luz(ox + (h.x2 - ox) * i / k, oy + (h.y2 - oy) * i / k, 30, 0.55);
+        }
+      }
+    }
+    for (const f of G.efectos) {
+      if (f.k !== 'explosion') continue;
+      const q = Math.min(1, f.t / (f.dur || 0.4));
+      luz(f.x, f.y, 70 * zExplosion(f), 1 - q);
+    }
+    b.setAlpha(1);
+  }
   // Aplica la calidad: en "alto" brillo de la capa de luz, viñeta y color de cámara (solo WebGL) y partículas completas
   function vfxCalidad(bajo) {
     const v = vfx;
@@ -2530,6 +2651,7 @@
     vfxAmbiente();
     vfx.quemas = []; vfx.restos = []; vfx.caidas = []; vfx.pendientes = [];
     vfx.oscuro = MAPA.tema === 'terminus' || MAPA.tema === 'ciudad';   // suelo oscuro: halos más suaves
+    vfxNocheConfig();
     if (!vfx.color) return;
     const c = vfx.color; c.reset();
     const tema = MAPA.tema || 'desierto';
@@ -2646,6 +2768,7 @@
     if (!v) return;
     const S = v.sombra, L = v.luz;
     S.clear(); L.clear();
+    vfxNoche();
     // Partículas al ritmo del juego (quietas en pausa)
     const ts = G.pausa ? 0 : Math.min(G.vel || 1, 2);
     for (const k in v.em) v.em[k].timeScale = ts;
@@ -2660,7 +2783,7 @@
     for (const e of G.enemigos) {
       if (e.oculto) continue;
       const jefe = !!e.def.jefe, grande = e.tipo === 'blindado' || e.tipo === 'nodriza' || e.tipo === 'calefactor';
-      const w = jefe ? 40 : grande ? 24 : 16, h = w * 0.62;
+      const w = (jefe ? 40 : grande ? 24 : 16) * (ESC_ENEMIGO[e.tipo] || 1.3), h = w * 0.62;
       if (e.def.aereo) {
         S.fillStyle(0x000000, 0.10).fillEllipse(e.x + 12, e.y + 16, w * 1.05, h * 1.05);
         S.fillStyle(0x000000, 0.10).fillEllipse(e.x + 12, e.y + 16, w * 0.75, h * 0.75);
@@ -2792,10 +2915,51 @@
     }
   }
 
+  // v0.31 — Base viva: luces que parpadean, daño visible según las vidas perdidas y destello rojo al recibir un golpe
+  function centroBase() {
+    const fin = PUNTOS[PUNTOS.length - 1];
+    return baseCentral() ? { x: fin.x, y: fin.y, r: RADIO_BASE } : { x: W - 19, y: fin.y, r: 30 };
+  }
+  function dibujarBaseViva(g) {
+    const b = centroBase(), k = G.vidas / Math.max(1, D.inicio.vidas), t = G.t;
+    // Balizas: verde con vida alta, ámbar a media, roja al final
+    const cb = k > 0.6 ? 0x3ddc6a : k > 0.3 ? 0xffb020 : 0xff3b3b, parp = 0.45 + 0.55 * Math.max(0, Math.sin(t * (k > 0.3 ? 3 : 7)));
+    const luces = baseCentral() ? [[-b.r * 0.7, -b.r * 0.7], [b.r * 0.7, b.r * 0.7]] : [[-8, -27], [-8, 27]];
+    for (const [dx, dy] of luces) {
+      g.fillStyle(cb, 0.25 * parp).fillCircle(b.x + dx, b.y + dy, 6);
+      g.fillStyle(cb, parp).fillCircle(b.x + dx, b.y + dy, 2.4);
+    }
+    // Daño: grietas desde 75%, chispas desde 50%, fuego desde 25%
+    if (k < 0.75) {
+      g.lineStyle(1.3, 0x2a2a2a, 0.85);
+      g.lineBetween(b.x - 6, b.y - 14, b.x - 2, b.y - 7).lineBetween(b.x - 2, b.y - 7, b.x - 7, b.y - 2);
+      if (k < 0.5) g.lineBetween(b.x + 5, b.y + 9, b.x + 9, b.y + 15).lineBetween(b.x + 9, b.y + 15, b.x + 4, b.y + 19);
+    }
+    if (k < 0.5 && Math.sin(t * 13) > 0.85) {
+      g.fillStyle(0xfff3a0, 1).fillCircle(b.x + 6 + Math.sin(t * 31) * 4, b.y + 12, 1.4);
+      g.fillStyle(0xffd23f, 1).fillCircle(b.x + 3 + Math.cos(t * 23) * 5, b.y + 15, 1.1);
+    }
+    if (k < 0.25) {
+      const f = 0.7 + 0.3 * Math.sin(t * 17);
+      g.fillStyle(0xff6a1a, 0.55 * f).fillCircle(b.x - 5, b.y - 9, 5 * f);
+      g.fillStyle(0xffd23f, 0.85 * f).fillCircle(b.x - 5, b.y - 9, 2.4 * f);
+    }
+    if (VFX && vfx && k < 0.75 && G.fase === 'jugando' && !G.pausa && Math.random() < (k < 0.25 ? 0.5 : k < 0.5 ? 0.25 : 0.1) * vfx.factor)
+      vfx.em.humoResto.emitParticleAt(b.x - 5 + (Math.random() - 0.5) * 8, b.y - 9, 1);
+    // Destello al recibir un golpe
+    const dg = t - (G.tGolpeBase || -9);
+    if (dg >= 0 && dg < 0.6) {
+      const q = dg / 0.6;
+      g.lineStyle(3 * (1 - q), 0xff3b3b, 0.9 * (1 - q)).strokeCircle(b.x, b.y, b.r + 4 + 22 * q);
+      g.fillStyle(0xff3b3b, 0.25 * (1 - q)).fillCircle(b.x, b.y, b.r + 2);
+    }
+  }
+
   function dibujar() {
     const g = gDin;
     g.clear();
     if (VFX) vfxCuadro();
+    if (G.fase !== 'menu') dibujarBaseViva(g);
 
     // Zonas de frío activas
     for (const t of G.torres) {
@@ -2873,11 +3037,24 @@
     }
 
     for (const e of G.enemigos) {
+      // v0.30: enemigos más grandes (solo el dibujo; el tamaño de impacto no cambia) y con marca de color por tipo
+      const esc = ESC_ENEMIGO[e.tipo] || 1.3, rBase = RADIO_MARCA[e.tipo] || 10;
+      if (!e.oculto) {
+        const col = COLOR_TIPO[e.tipo] || 0xff5a4a, rm = rBase * esc;
+        g.fillStyle(col, e.def.aereo ? 0.10 : 0.16).fillEllipse(e.x, e.y + 1, rm * 2.1, rm * 1.7);
+        g.lineStyle(1.6, col, e.def.aereo ? 0.45 : 0.7).strokeEllipse(e.x, e.y + 1, rm * 2.1, rm * 1.7);
+      }
+      g.save(); g.translateCanvas(e.x, e.y); g.scaleCanvas(esc, esc); g.translateCanvas(-e.x, -e.y);
       dibujarEnemigo(g, e);
+      g.restore();
       if (e.elite && !e.oculto) {
-        const r = (e.def.jefe ? 20 : e.tipo === 'blindado' || e.tipo === 'nodriza' ? 13 : 10) + 1.5 * Math.sin(G.t * 6 + e.dist * 0.05);
-        g.lineStyle(3, 0x2a1a05, 0.5).strokeCircle(e.x, e.y, r);
-        g.lineStyle(1.6, 0xffd23f, 0.95).strokeCircle(e.x, e.y, r);
+        const r = (e.def.jefe ? 20 : e.tipo === 'blindado' || e.tipo === 'nodriza' ? 13 : 10) * esc + 1.5 * Math.sin(G.t * 6 + e.dist * 0.05);
+        g.lineStyle(3.5, 0x2a1a05, 0.5).strokeCircle(e.x, e.y, r);
+        g.lineStyle(2, 0xffd23f, 0.95).strokeCircle(e.x, e.y, r);
+        // Corona dorada sobre el élite
+        const cy = e.y - r - 4;
+        g.fillStyle(0xffd23f, 1).fillPoints([{ x: e.x - 5, y: cy + 3 }, { x: e.x - 5, y: cy - 2 }, { x: e.x - 2.5, y: cy + 0.5 }, { x: e.x, y: cy - 3.5 }, { x: e.x + 2.5, y: cy + 0.5 }, { x: e.x + 5, y: cy - 2 }, { x: e.x + 5, y: cy + 3 }], true);
+        g.lineStyle(1, 0x5a3a00, 1).strokePoints([{ x: e.x - 5, y: cy + 3 }, { x: e.x - 5, y: cy - 2 }, { x: e.x - 2.5, y: cy + 0.5 }, { x: e.x, y: cy - 3.5 }, { x: e.x + 2.5, y: cy + 0.5 }, { x: e.x + 5, y: cy - 2 }, { x: e.x + 5, y: cy + 3 }], true);
       }
     }
 
@@ -3358,7 +3535,10 @@
       }
     } else {
       poner(tit, 'textContent', G.oleada === 0 ? 'Prepara tu defensa' : 'Sin selección');
-      poner(det, 'textContent', 'Elige una torre de arriba y toca el lugar donde la quieres. Toca una torre ya construida para mejorar sus atributos o venderla.');
+      // v0.33: sin selección, el panel muestra qué trae la próxima oleada
+      const prox = G.oleada + 1;
+      poner(det, 'textContent', (modo === 'infinito' || prox <= TOTAL_OLEADAS) && G.fase === 'jugando' ? 'Oleada ' + prox + ': ' + resumenOleada(prox) + '. Toca una torre para mejorarla o elige una arriba para construir.'
+        : 'Elige una torre de arriba y toca el lugar donde la quieres. Toca una torre ya construida para mejorar sus atributos o venderla.');
     }
     const enPausa = G.pausa && G.fase === 'jugando';
     $('panel').classList.toggle('pausado', enPausa);
@@ -3667,8 +3847,9 @@
       (MAPA.jefes || MAPA.elites || MAPA.vetoCruce ? '<h3>Sorpresas de este escenario</h3><p>' +
         (MAPA.vetoCruce ? 'Alrededor del cruce hay <b>escombros</b> (círculo amarillo): ahí no se puede construir. ' : '') +
         (MAPA.jefes ? 'Cada 5 oleadas llega un jefe: a mitad de cada decena un <b>Coloso menor</b> (' + pct(MAPA.jefes.subjefe) + ' de la vida; en la oleada 5, la mitad de eso) en la oleada 10 un Coloso y desde la 20 entre ' + MAPA.jefes.colosos[0] + ' y ' + MAPA.jefes.colosos[1] + ' Colosos; cuántos, varía en cada partida. ' : '') +
-        (MAPA.elites && D.elite ? 'Desde la oleada ' + D.elite.desde + ', alrededor del ' + dec(MAPA.elites * 100) + '% de los enemigos sale <b>élite</b>: borde dorado, ' + D.elite.vida + ' veces más vida y ' + D.elite.premio + ' veces el premio.' : '') + '</p>' : '') +
+        (MAPA.elites && D.elite ? 'Desde la oleada ' + D.elite.desde + ', alrededor del ' + dec(MAPA.elites * 100) + '% de los enemigos sale <b>élite</b>: borde dorado y corona, ' + D.elite.vida + ' veces más vida y ' + D.elite.premio + ' veces el premio.' : '') + '</p>' : '') +
       '<h3>Combos</h3><p>Dos torres pegadas forman un combo desde el nivel 0: un bono permanente y un ataque especial que se dispara solo. Están todos en la pestaña <b>Combos</b>. Las <b>fusiones</b> (botón ★ Fusión) son otra cosa: tres torres al máximo en triángulo; ver pestaña <b>Fusión</b>.</p>' +
+      '<h3>Cómo leer el campo</h3><p>El círculo de color bajo cada enemigo indica su tipo: rojo androide, amarillo rastreador, naranjo tanque, celeste dron (vuela), morado infiltrador, verde nodriza, azul saboteador. La base cambia sus balizas de verde a ámbar y rojo, y se agrieta, echa chispas y arde a medida que pierdes vidas. Las torres cambian de aspecto con las mejoras: franja de color, placas y, al máximo, borde dorado. Sin nada seleccionado, el panel de abajo muestra qué trae la próxima oleada. En el Núcleo TERMINUS es de noche: el suelo queda a oscuras y lo iluminan tus torres y disparos.</p>' +
       '<h3>Zoom</h3><p>Pellizca el mapa con dos dedos (o usa la rueda del mouse, o los botones <b>+</b> y <b>−</b> a la derecha) para acercarte. Con zoom, arrastra un dedo para moverte por el mapa. Al construir o mover una torre, arrastrar acomoda la torre y no el mapa.</p>' +
       '<h3>Sonido</h3><p>El botón del parlante, en la barra de arriba, silencia o activa todo. En la pantalla de inicio puedes apagar por separado la <b>música</b> o los <b>efectos</b>. La música se intensifica durante el combate y cuando hay un jefe.</p>' +
       '<h3>Controles</h3><p>En pausa, <b>⌂ Inicio</b> vuelve a la pantalla de inicio; la partida queda guardada desde la última oleada limpiada y se retoma con <b>Continuar</b>. <b>×1 / ×2 / ×3</b> cambia la velocidad. <b>II</b> pausa: en pausa puedes revisar tus torres y leer el manual, pero no construir, mejorar, mover ni vender; aparece también el botón para reiniciar la partida.</p>';

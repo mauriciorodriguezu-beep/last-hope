@@ -231,6 +231,10 @@
   #veloMapas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #veloMapas .mapaBtn:last-child:nth-child(odd) { grid-column: span 2; }
   #velo { overflow-y: auto; justify-content: safe center; }
+  /* v0.33: las pantallas aparecen con un fundido corto */
+  #velo:not([hidden]), #resumen:not([hidden]), #manual:not([hidden]) { animation: aparecer .25s ease-out; }
+  @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { #velo, #resumen, #manual { animation: none !important; } }
   #velo > * { flex-shrink: 0; }
   #velo #veloCredito { position: static; margin: 4px 0 0; }
   @media (max-height: 760px) {
@@ -362,8 +366,8 @@
   })();
 </script>
 <script src="phaser.min.js"></script>
-<script src="datos.js?v=0.29.0"></script>
-<script src="juego.js?v=0.29.0"></script>
+<script src="datos.js?v=0.34.0"></script>
+<script src="juego.js?v=0.34.0"></script>
 <script>
   // Permite instalar el juego y usarlo sin internet (solo funciona publicado en la web)
   if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
