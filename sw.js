@@ -1,7 +1,7 @@
 /* sw.js — guarda una copia del juego en el teléfono para que funcione sin internet.
    Con internet siempre baja la versión más nueva; sin internet usa la copia guardada.
    Al publicar una versión nueva, cambiar el número de CACHE. */
-const CACHE = 'last-hope-v0.28.0';
+const CACHE = 'last-hope-v0.29.0';
 const ARCHIVOS = [
   './', 'index.html', 'datos.js', 'juego.js', 'phaser.min.js', 'manifest.webmanifest',
   'iconos/icono-32.png', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono.ico'

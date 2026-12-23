@@ -908,7 +908,7 @@
       SON.sfx(e.def.jefe ? 'grande' : e.tipo === 'blindado' || e.tipo === 'dron' ? 'explosion' : 'muerte', e.def.jefe || e.tipo === 'blindado' || e.tipo === 'dron' ? 0.6 : 1);
       if (e.def.jefe) { G.efectos.push({ k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.9, e: 3, jefe: true, muere: e.tipo, ang: e.va }); aviso('¡' + e.def.nombre + ' destruido! +' + premio + 'cr'); }
       else G.efectos.push(e.tipo === 'blindado' || e.tipo === 'dron' ? { k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.4, muere: e.tipo, ang: e.va } : { k: 'polvo', x: e.x, y: e.y, t: 0, dur: 0.3, muere: e.tipo, ang: e.va });
-      flotar(e.x, e.y - 10, '+' + premio);
+      flotar(e.x, e.y - 10, '+' + premio, premio);
       if (e.def.cria) soltarCrias(e);
       resolverEnemigo(e);
     }
@@ -1538,13 +1538,19 @@
     return Math.atan2(u.b.y - u.a.y, u.b.x - u.a.x);
   }
 
-  function flotar(x, y, txt) {
-    if (!escena || flotantes.length > 40) return;
+  function flotar(x, y, txt, valor) {
+    if (!escena) return;
+    // Premios: si hay un número reciente cerca, se suma a ese en vez de encimar otro (v0.29)
+    if (valor) {
+      const cerca = flotantes.find(f => f.valor && f.t < 0.45 && Math.abs(f.x0 - x) < 26 && Math.abs(f.y0 - y) < 18);
+      if (cerca) { cerca.valor += valor; cerca.o.setText('+' + cerca.valor); cerca.t = Math.min(cerca.t, 0.15); return; }
+    }
+    if (flotantes.length > 40) return;
     const o = escena.add.text(x, y, txt, {
       fontFamily: 'system-ui, sans-serif', fontSize: '11px', fontStyle: 'bold',
       color: '#fff0a0', stroke: '#4a3200', strokeThickness: 3
     }).setOrigin(0.5).setResolution(resTxt()).setDepth(5);
-    flotantes.push({ o, t: 0, y0: y });
+    flotantes.push({ o, t: 0, y0: y, x0: x, valor: valor || 0 });
   }
   // Cartel grande con el nombre del combo
   function cartel(x, y, txt, color, borde) {
@@ -1913,6 +1919,9 @@
   // Repinta el terreno del escenario actual y ubica los rótulos
   function pintarMapa() {
     TM = TEMAS[MAPA.tema] || TEMAS.desierto;
+    // Franjas sobrantes alrededor del campo: color del terreno oscurecido, en vez de negro (v0.29)
+    { const c = TM.oscuro, k = 0.55, r = ((c >> 16) & 255) * k | 0, gg = ((c >> 8) & 255) * k | 0, b = (c & 255) * k | 0;
+      const m = $('mapa'); if (m) m.style.background = 'rgb(' + r + ',' + gg + ',' + b + ')'; }
     gFondo.clear();
     dibujarFondo(gFondo);
     const fin = PUNTOS[PUNTOS.length - 1];
@@ -2520,6 +2529,7 @@
     if (!vfx) return;
     vfxAmbiente();
     vfx.quemas = []; vfx.restos = []; vfx.caidas = []; vfx.pendientes = [];
+    vfx.oscuro = MAPA.tema === 'terminus' || MAPA.tema === 'ciudad';   // suelo oscuro: halos más suaves
     if (!vfx.color) return;
     const c = vfx.color; c.reset();
     const tema = MAPA.tema || 'desierto';
@@ -2589,6 +2599,9 @@
     for (const t of G.torres) { const d = Math.hypot(t.x - x, t.y - y); if (d < dm) { dm = d; mejor = t; } }
     if (mejor) mejor.vRetro = G.t;
   }
+  // Tamaño visible de una explosión: crece menos que el radio real para no tapar la fila de enemigos (v0.29);
+  // los jefes conservan su explosión grande
+  function zExplosion(f) { const z = f.e || 1; return f.jefe ? z : Math.min(1.7, 0.55 + 0.45 * z); }
   function vfxExplosion(x, y, z) {
     const em = vfx.em;
     em.fuego.explode(vfxN(8 * z), x, y); em.humo.explode(vfxN(5 * z), x, y); em.escombro.explode(vfxN(5 * z), x, y);
@@ -2663,7 +2676,7 @@
       f._v = 1;
       const em = v.em;
       if (f.k === 'explosion') {
-        const z = f.e || 1;
+        const z = zExplosion(f);
         if (f.muere === 'dron') {
           // El dron cae girando hacia su sombra, ardiendo, y estalla al tocar el suelo
           v.caidas.push({ x: f.x, y: f.y, ang: f.ang || 0, t0: G.t });
@@ -2742,7 +2755,7 @@
       if (!t.haz || !t.activa) continue;
       for (const h of [t.haz, ...(t.hacesExtra || [])]) {
         const an = h.ang != null ? h.ang : t.ang, ox = t.x + Math.cos(an) * 16, oy = t.y + Math.sin(an) * 16;
-        L.lineStyle(h.ancho * 1.6, h.furia ? 0xff9a3a : 0xff3b3b, 0.24).lineBetween(ox, oy, h.x2, h.y2);
+        L.lineStyle(Math.min(h.ancho * 0.8, 8), h.furia ? 0xff9a3a : 0xff3b3b, vfx.oscuro ? 0.12 : 0.2).lineBetween(ox, oy, h.x2, h.y2);
         L.fillStyle(0xff6a5a, 0.45).fillCircle(h.x2, h.y2, 5 + h.ancho * 0.5);
       }
     }
@@ -2755,7 +2768,7 @@
       const k = f.t / f.dur;
       if (f.k === 'chispa' || f.k === 'rayo') L.lineStyle(7, f.color || 0x9fd8ff, 0.45 * (1 - k)).lineBetween(f.x1, f.y1, f.x2, f.y2);
       else if (f.k === 'estallido') L.fillStyle(f.color, 0.42 * (1 - k)).fillCircle(f.x, f.y, f.r * (0.5 + 0.6 * k));
-      else if (f.k === 'explosion') { const z = f.e || 1; L.fillStyle(0xff8a1f, 0.6 * (1 - k)).fillCircle(f.x, f.y, (7 + 13 * k) * z); }
+      else if (f.k === 'explosion') { const z = zExplosion(f); L.fillStyle(0xff8a1f, 0.6 * (1 - k)).fillCircle(f.x, f.y, (7 + 13 * k) * z); }
       else if (f.k === 'traza') L.lineStyle(2.4, 0xfff3a0, 0.5 * (1 - k)).lineBetween(f.x1, f.y1, f.x2, f.y2);
       else if (f.k === 'hielo') L.fillStyle(0xbfeeff, 0.28 * (1 - k)).fillCircle(f.x, f.y, f.r * (0.35 + 0.65 * k));
       else if (f.k === 'pulso') L.lineStyle(5, f.color, 0.4 * (1 - k)).strokeCircle(f.x, f.y, f.r * (0.2 + 0.8 * k));
@@ -2874,7 +2887,7 @@
       const parpadeo = 0.85 + 0.15 * Math.sin(G.t * 40 + t.x);
       for (const h of [t.haz, ...(t.hacesExtra || [])]) {
         const an = h.ang != null ? h.ang : t.ang, ox = t.x + Math.cos(an) * 16, oy = t.y + Math.sin(an) * 16;
-        g.lineStyle(h.ancho * 1.6, h.furia ? 0xff9a3a : 0xff3b3b, 0.18 * parpadeo).lineBetween(ox, oy, h.x2, h.y2);
+        g.lineStyle(Math.min(h.ancho * 1.1, 12), h.furia ? 0xff9a3a : 0xff3b3b, 0.16 * parpadeo).lineBetween(ox, oy, h.x2, h.y2);
         g.lineStyle(Math.max(2, h.ancho * 0.55), h.furia ? 0xffb35a : 0xff4d4d, 0.65 * parpadeo).lineBetween(ox, oy, h.x2, h.y2);
         g.lineStyle(h.furia ? 2.4 : 1.4, 0xffffff, 0.9).lineBetween(ox, oy, h.x2, h.y2);
       }
@@ -2943,7 +2956,7 @@
         g.fillStyle(TM.polvo[0], 0.75 * (1 - k)).fillCircle(f.x, f.y, 4 + 9 * k);
         g.fillStyle(TM.polvo[1], 0.5 * (1 - k)).fillCircle(f.x + 3, f.y - 2, 3 + 6 * k);
       } else if (f.k === 'explosion') {
-        const z = f.e || 1;
+        const z = zExplosion(f);
         g.fillStyle(0x2a2625, 0.5 * (1 - k)).fillCircle(f.x, f.y, (8 + 14 * k) * z);
         g.fillStyle(0xff8a1f, 0.95 * (1 - k)).fillCircle(f.x, f.y, (5 + 11 * k) * z);
         g.fillStyle(0xfff3a0, 1 - k).fillCircle(f.x, f.y, (3 + 5 * k) * z);
