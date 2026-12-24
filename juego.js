@@ -14,12 +14,15 @@
   // iniciar el audio; la música es un secuenciador que programa notas un poco antes de que suenen.
   // El navegador solo deja sonar audio después de un toque del jugador: SON.iniciar() se llama en el primer toque.
   const SON = (() => {
-    let ctx = null, gMaster, gMus, gSfx, capas = {}, bufs = {}, ultimo = {}, ruido = null;
-    const cfg = { musica: true, efectos: true };
+    let ctx = null, gMaster, gMus, gSfx, gDuck, capas = {}, bufs = {}, ultimo = {}, ruido = null, panOk = false;
+    // volMusica / volEfectos (0–1): deslizadores del menú (v0.35)
+    const cfg = { musica: true, efectos: true, volMusica: 0.8, volEfectos: 0.8 };
     // Separación mínima (s) entre dos sonidos del mismo tipo, para que 20 torres no saturen
-    const PAUSA = { bala: 0.06, muerte: 0.05, explosion: 0.07, plasma: 0.09, rayo: 0.09, misil: 0.08, hielo: 0.25, mina: 0.08 };
+    const PAUSA = { bala: 0.06, muerte: 0.05, explosion: 0.07, plasma: 0.09, rayo: 0.09, misil: 0.08, hielo: 0.25, mina: 0.08, metal: 0.09, muerteRapida: 0.05, dronCae: 0.08, chispazo: 0.08 };
     const VOL = { bala: 0.22, plasma: 0.35, misil: 0.3, explosion: 0.45, rayo: 0.3, muerte: 0.25, hielo: 0.3, combo: 0.5, berserk: 0.5,
-      fusion: 0.7, jefe: 0.5, oleada: 0.45, limpia: 0.45, vida: 0.5, construir: 0.5, mejorar: 0.4, vender: 0.4, victoria: 0.6, derrota: 0.6, mina: 0.3, grande: 0.7 };
+      fusion: 0.7, jefe: 0.5, oleada: 0.45, limpia: 0.45, vida: 0.5, construir: 0.5, mejorar: 0.4, vender: 0.4, victoria: 0.6, derrota: 0.6, mina: 0.3, grande: 0.7, metal: 0.22, muerteRapida: 0.22, dronCae: 0.35, chispazo: 0.3, alarma: 0.35 };
+    // Sonidos que bajan la música un momento
+    const DUCK = { grande: [0.4, 1.4], fusion: [0.35, 1.6], jefe: [0.55, 1.2], vida: [0.6, 0.5] };
     const tau = Math.PI * 2, R = () => Math.random() * 2 - 1, saw = ph => 2 * ((ph / tau) % 1) - 1;
     const midi = n => 440 * Math.pow(2, (n - 69) / 12);
 
@@ -63,6 +66,12 @@
         return v * Math.min(1, t * 100);
       });
       bufs.derrota = pintar(2.2, t => { const notas = [62, 60, 58, 57], i = Math.min(3, Math.floor(t / 0.42)); return (Math.sin(tau * midi(notas[i]) * t) * 0.4 + saw(tau * midi(notas[i] - 12) * t) * 0.12) * Math.exp(-(t - i * 0.42) * 1.8) * (t > 1.9 ? (2.2 - t) * 3.3 : 1); });
+      // v0.35: muertes por tipo, golpe metálico y alarma
+      bufs.muerteRapida = pintar(0.1, (t, s, sr) => { s.ph += tau * (900 - 2600 * t) / sr; return (Math.sign(Math.sin(s.ph)) * 0.3 + R() * 0.2) * Math.exp(-t * 40); });
+      bufs.dronCae = pintar(0.7, (t, s, sr) => { s.ph += tau * (1300 * Math.exp(-t * 3) + 120) / sr; s.lp += (R() - s.lp) * 0.09; const caida = Math.sin(s.ph) * 0.35 * Math.exp(-t * 2.5) * (t < 0.45 ? 1 : 0); const golpe = t > 0.45 ? s.lp * 2.4 * Math.exp(-(t - 0.45) * 12) : 0; return caida + golpe; });
+      bufs.chispazo = pintar(0.3, (t, s) => { if (Math.random() < 0.05) gate = Math.random() < 0.7 ? 1 : 0; return (R() * gate * 0.7 + Math.sin(tau * 3100 * t) * 0.25 * gate) * Math.exp(-t * 12); });
+      bufs.metal = pintar(0.22, t => ([1210, 1873, 2490, 3320].reduce((a, f, k) => a + Math.sin(tau * f * t) * [0.4, 0.3, 0.2, 0.12][k], 0) + R() * 0.3 * Math.exp(-t * 80)) * Math.exp(-t * 18));
+      bufs.alarma = pintar(0.5, t => Math.sign(Math.sin(tau * (t < 0.25 ? 880 : 660) * t)) * 0.3 * Math.min(1, t * 200) * (t > 0.45 ? (0.5 - t) * 20 : 1));
       ruido = pintar(0.25, () => R());
     }
 
@@ -75,8 +84,19 @@
       comp.threshold.value = -14; comp.ratio.value = 4;
       gMaster = ctx.createGain(); gMaster.gain.value = 0.75;
       gMaster.connect(comp); comp.connect(ctx.destination);
-      gMus = ctx.createGain(); gMus.connect(gMaster);
+      // v0.35: la música pasa por gDuck (se agacha en las explosiones grandes) y música y efectos mandan algo a un eco
+      gDuck = ctx.createGain(); gDuck.connect(gMaster);
+      gMus = ctx.createGain(); gMus.connect(gDuck);
       gSfx = ctx.createGain(); gSfx.connect(gMaster);
+      try {
+        const conv = ctx.createConvolver(), sr = ctx.sampleRate, n = Math.floor(sr * 1.8), ir = ctx.createBuffer(2, n, sr);
+        for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = R() * Math.pow(1 - i / n, 3.2) * (i < sr * 0.012 ? i / (sr * 0.012) : 1); }
+        conv.buffer = ir;
+        const envioS = ctx.createGain(); envioS.gain.value = 0.16; gSfx.connect(envioS); envioS.connect(conv);
+        const envioM = ctx.createGain(); envioM.gain.value = 0.22; gMus.connect(envioM); envioM.connect(conv);
+        const vuelta = ctx.createGain(); vuelta.gain.value = 0.55; conv.connect(vuelta); vuelta.connect(gMaster);
+      } catch (e) { /* sin eco */ }
+      panOk = typeof ctx.createStereoPanner === 'function';
       for (const k of ['pad', 'bajo', 'arp', 'bateria']) { capas[k] = ctx.createGain(); capas[k].gain.value = 0; capas[k].connect(gMus); }
       filtroPad = ctx.createBiquadFilter(); filtroPad.type = 'lowpass'; filtroPad.frequency.value = 900; filtroPad.connect(capas.pad);
       crearEfectos();
@@ -87,10 +107,18 @@
     }
     function aplicarCfg() {
       if (!ctx) return;
-      gMus.gain.setTargetAtTime(cfg.musica ? 0.32 : 0, ctx.currentTime, 0.15);
-      gSfx.gain.setTargetAtTime(cfg.efectos ? 0.6 : 0, ctx.currentTime, 0.05);
+      gMus.gain.setTargetAtTime(cfg.musica ? 0.4 * cfg.volMusica : 0, ctx.currentTime, 0.15);
+      gSfx.gain.setTargetAtTime(cfg.efectos ? 0.75 * cfg.volEfectos : 0, ctx.currentTime, 0.05);
     }
-    function sfx(nombre, vol) {
+    function agachar(prof, dur) {
+      if (!gDuck) return;
+      const t = ctx.currentTime;
+      gDuck.gain.cancelScheduledValues(t);
+      gDuck.gain.setTargetAtTime(prof, t, 0.03);
+      gDuck.gain.setTargetAtTime(1, t + dur * 0.4, dur * 0.35);
+    }
+    // x: posición en el mapa, para oír el sonido a la izquierda o a la derecha
+    function sfx(nombre, vol, x) {
       if (!ctx || !cfg.efectos || !bufs[nombre] || ctx.state !== 'running') return;
       const ahora = ctx.currentTime;
       if (PAUSA[nombre] && ahora - (ultimo[nombre] || 0) < PAUSA[nombre]) return;
@@ -99,27 +127,46 @@
       src.buffer = bufs[nombre];
       src.playbackRate.value = 0.92 + Math.random() * 0.16;   // un poco de variación
       g.gain.value = (VOL[nombre] || 0.4) * (vol == null ? 1 : vol);
-      src.connect(g); g.connect(gSfx);
+      if (panOk && x != null && typeof W === 'number') {
+        const pn = ctx.createStereoPanner();
+        pn.pan.value = Math.max(-0.65, Math.min(0.65, (x / W - 0.5) * 1.3));
+        src.connect(g); g.connect(pn); pn.connect(gSfx);
+      } else { src.connect(g); g.connect(gSfx); }
       src.start();
+      if (DUCK[nombre] && cfg.musica) agachar(DUCK[nombre][0], DUCK[nombre][1]);
     }
 
     // ── Música: re menor, Dm – Bb – F – C (dos compases cada acorde), 92 pulsos por minuto ──
     let filtroPad = null, siguientePaso = 0, paso = 0, intensidad = -1, zumbido = null;   // -1: aún sin mezcla
-    const SEMI = 60 / 92 / 4;   // duración de una semicorchea
-    const ACORDES = [
-      { bajo: 38, pad: [62, 65, 69] }, { bajo: 34, pad: [58, 62, 65] },
-      { bajo: 41, pad: [60, 65, 69] }, { bajo: 36, pad: [60, 64, 67] }
-    ];
+    // v0.35 — Un tema por mapa (tonalidad, pulso, arpegio y batería propios) y un tema aparte para el Titán (intensidad 4)
+    const TEMAS_MUS = {
+      desierto: { bpm: 92, arp: 'square', patron: [0, 1, 2, 1, 2, 0, 1, 2], bateria: 'rock',
+        acordes: [{ bajo: 38, pad: [62, 65, 69] }, { bajo: 34, pad: [58, 62, 65] }, { bajo: 41, pad: [60, 65, 69] }, { bajo: 36, pad: [60, 64, 67] }] },
+      ciudad: { bpm: 100, arp: 'sawtooth', patron: [0, 2, 1, 2, 0, 2, 1, 0], bateria: 'rock', sincopa: true,
+        acordes: [{ bajo: 40, pad: [64, 67, 71] }, { bajo: 36, pad: [64, 67, 72] }, { bajo: 38, pad: [62, 66, 69] }, { bajo: 35, pad: [62, 66, 71] }] },
+      nieve: { bpm: 80, arp: 'triangle', patron: [0, 1, 2, 1, 0, 2, 1, 2], bateria: 'suave', campana: true,
+        acordes: [{ bajo: 42, pad: [61, 66, 69] }, { bajo: 38, pad: [62, 66, 69] }, { bajo: 45, pad: [61, 64, 69] }, { bajo: 40, pad: [59, 64, 68] }] },
+      selva: { bpm: 104, arp: 'square', patron: [0, 0, 2, 1, 0, 2, 1, 1], bateria: 'tribal',
+        acordes: [{ bajo: 43, pad: [62, 67, 70] }, { bajo: 39, pad: [63, 67, 70] }, { bajo: 36, pad: [63, 67, 72] }, { bajo: 38, pad: [62, 66, 69] }] },
+      terminus: { bpm: 112, arp: 'square', patron: [0, 1, 2, 1, 0, 2, 1, 2], bateria: 'electro',
+        acordes: [{ bajo: 36, pad: [63, 67, 72] }, { bajo: 44, pad: [63, 68, 72] }, { bajo: 41, pad: [65, 68, 72] }, { bajo: 43, pad: [62, 67, 71] }] },
+      titan: { bpm: 124, arp: 'sawtooth', patron: [0, 1, 2, 0, 1, 2, 0, 2], bateria: 'jefe',
+        acordes: [{ bajo: 38, pad: [62, 65, 69] }, { bajo: 39, pad: [63, 67, 70] }, { bajo: 38, pad: [62, 65, 69] }, { bajo: 37, pad: [61, 64, 67] }] }
+    };
+    let temaMus = TEMAS_MUS.desierto, temaBase = 'desierto';
+    function tema(nombre) { temaBase = TEMAS_MUS[nombre] ? nombre : 'desierto'; if (intensidad !== 4) temaMus = TEMAS_MUS[temaBase]; }
     // Volumen de cada capa según la intensidad: 0 menú, 1 entre oleadas, 2 combate, 3 jefe
     const MEZCLA = [
       { pad: 0.85, bajo: 0.12, arp: 0.16, bateria: 0 },
       { pad: 0.6, bajo: 0.25, arp: 0.18, bateria: 0 },
       { pad: 0.32, bajo: 0.38, arp: 0.22, bateria: 0.38 },
-      { pad: 0.28, bajo: 0.48, arp: 0.28, bateria: 0.5 }
+      { pad: 0.28, bajo: 0.48, arp: 0.28, bateria: 0.5 },
+      { pad: 0.34, bajo: 0.55, arp: 0.3, bateria: 0.6 }
     ];
     function fijarIntensidad(n) {
       if (!ctx || n === intensidad) return;
       intensidad = n;
+      temaMus = n === 4 ? TEMAS_MUS.titan : TEMAS_MUS[temaBase];
       const m = MEZCLA[n];
       for (const k in m) capas[k].gain.setTargetAtTime(m[k], ctx.currentTime, 1.2);
       filtroPad.frequency.setTargetAtTime(n >= 2 ? 1500 : 800, ctx.currentTime, 1.5);
@@ -134,9 +181,9 @@
       o.start(t); o.stop(t + dur + 0.6);
     }
     function golpe(t, vol, tipo) {
-      if (tipo === 'bombo') {
+      if (tipo === 'bombo' || tipo === 'tom') {
         const o = ctx.createOscillator(), g = ctx.createGain();
-        o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+        o.frequency.setValueAtTime(tipo === 'tom' ? 210 : 120, t); o.frequency.exponentialRampToValueAtTime(tipo === 'tom' ? 95 : 42, t + 0.12);
         g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
         o.connect(g); g.connect(capas.bateria); o.start(t); o.stop(t + 0.3);
         return;
@@ -150,20 +197,33 @@
     function programar() {
       if (!ctx || ctx.state !== 'running') return;
       const m = MEZCLA[Math.max(0, intensidad)];
+      const TM2 = temaMus, SEMI = 60 / TM2.bpm / 4, largo = intensidad === 4 ? 16 : 32;   // el tema del Titán cambia de acorde el doble de rápido
       while (siguientePaso < ctx.currentTime + 0.25) {
-        const t = siguientePaso, s = paso % 16, ac = ACORDES[Math.floor(paso / 32) % 4];
+        const t = siguientePaso, s = paso % 16, ac = TM2.acordes[Math.floor(paso / largo) % 4];
         if (cfg.musica) {
-          if (paso % 32 === 0) for (const n of ac.pad) {   // colchón: dos sierras desafinadas por nota
-            nota(filtroPad, 'sawtooth', midi(n), t, SEMI * 32, 0.09, 0.8);
-            nota(filtroPad, 'sawtooth', midi(n) * 1.004, t, SEMI * 32, 0.09, 0.8);
+          if (paso % largo === 0) for (const n of ac.pad) {   // colchón: dos sierras desafinadas por nota
+            nota(filtroPad, 'sawtooth', midi(n), t, SEMI * largo, 0.09, 0.8);
+            nota(filtroPad, 'sawtooth', midi(n) * 1.004, t, SEMI * largo, 0.09, 0.8);
           }
-          if (m.bajo > 0.01 && s % 2 === 0) nota(capas.bajo, 'triangle', midi(ac.bajo + (s === 6 || s === 14 ? 12 : 0)), t, SEMI * 1.6, 0.5);
-          const patron = [0, 1, 2, 1, 2, 0, 1, 2], arpOn = intensidad === 0 ? s % 4 === 0 : true;
-          if (m.arp > 0.01 && arpOn) nota(capas.arp, 'square', midi(ac.pad[patron[s % 8]] + 12), t, SEMI * 0.9, 0.12);
+          const sub = TM2.sincopa ? (s === 3 || s === 11) : false;
+          if (m.bajo > 0.01 && (s % 2 === 0 || sub)) nota(capas.bajo, 'triangle', midi(ac.bajo + (s === 6 || s === 14 ? 12 : 0)), t, SEMI * 1.6, 0.5);
+          const arpOn = intensidad === 0 ? s % 4 === 0 : TM2.bateria === 'suave' ? s % 2 === 0 : true;
+          if (m.arp > 0.01 && arpOn) {
+            const f = midi(ac.pad[TM2.patron[s % 8]] + 12);
+            nota(capas.arp, TM2.arp, f, t, SEMI * (TM2.campana ? 2.4 : 0.9), TM2.arp === 'triangle' ? 0.2 : TM2.arp === 'sawtooth' ? 0.08 : 0.12);
+            if (TM2.campana && s % 4 === 0) nota(capas.arp, 'sine', f * 2, t, SEMI * 3, 0.07);
+          }
           if (m.bateria > 0.01) {
-            if (s === 0 || s === 8 || (intensidad === 3 && (s === 4 || s === 12)) || s === 10) golpe(t, 0.9, 'bombo');
-            if (s === 4 || s === 12) golpe(t, 0.5, 'caja');
-            if (s % 2 === 0 || intensidad === 3) golpe(t, s % 4 === 2 ? 0.25 : 0.15, 'platillo');
+            const st = TM2.bateria, fuerte = intensidad >= 3;
+            if (st === 'electro') { if (s % 4 === 0) golpe(t, 0.9, 'bombo'); if (s === 4 || s === 12) golpe(t, 0.5, 'caja'); if (s % 4 === 2) golpe(t, 0.3, 'platillo'); else if (fuerte) golpe(t, 0.12, 'platillo'); }
+            else if (st === 'tribal') { if (s === 0 || s === 6 || s === 10) golpe(t, 0.9, 'bombo'); if (s === 3 || s === 7 || s === 13 || (fuerte && s === 15)) golpe(t, 0.6, 'tom'); if (s === 12) golpe(t, 0.45, 'caja'); if (s % 4 === 2) golpe(t, 0.18, 'platillo'); }
+            else if (st === 'suave') { if (s === 0 || (fuerte && s === 8)) golpe(t, 0.7, 'bombo'); if (s === 8 && !fuerte) golpe(t, 0.35, 'caja'); if (fuerte && (s === 4 || s === 12)) golpe(t, 0.4, 'caja'); if (s % 4 === 2) golpe(t, 0.12, 'platillo'); }
+            else if (st === 'jefe') { if (s % 2 === 0) golpe(t, 0.9, 'bombo'); if (s === 4 || s === 12) golpe(t, 0.6, 'caja'); if (s === 14 || s === 15) golpe(t, 0.5, 'tom'); golpe(t, s % 2 ? 0.12 : 0.22, 'platillo'); }
+            else {
+              if (s === 0 || s === 8 || (intensidad === 3 && (s === 4 || s === 12)) || s === 10) golpe(t, 0.9, 'bombo');
+              if (s === 4 || s === 12) golpe(t, 0.5, 'caja');
+              if (s % 2 === 0 || intensidad === 3) golpe(t, s % 4 === 2 ? 0.25 : 0.15, 'platillo');
+            }
           }
         }
         paso++;
@@ -185,7 +245,7 @@
       zumbido.gain.setTargetAtTime(activo && cfg.efectos ? 0.06 : 0, ctx.currentTime, 0.08);
     }
     function suspender(si) { if (ctx) { if (si) ctx.suspend(); else ctx.resume(); } }
-    return { cfg, iniciar, aplicarCfg, sfx, fijarIntensidad, laser, suspender, activo: () => !!ctx };
+    return { cfg, iniciar, aplicarCfg, sfx, fijarIntensidad, laser, suspender, tema, activo: () => !!ctx };
   })();
 
 
@@ -238,6 +298,7 @@
   function cargarMapa(id) {
     if (!D.mapas[id]) id = Object.keys(D.mapas)[0];
     mapaId = id; MAPA = D.mapas[id]; fijarTotal();
+    SON.tema(MAPA.tema);   // v0.35: música propia del mapa
     // Caminos: uno o varios ("caminos" en datos.js). Puntos en px, tramos con su largo acumulado y celdas ocupadas
     CAMINO = new Set();
     RUTAS = (MAPA.caminos || [MAPA.camino]).map(cam => {
@@ -909,6 +970,7 @@
     const ef = Math.min(d, Math.max(0, e.vida));   // daño útil (sin contar el sobrante al matar)
     G.est.dano[fuente || 'otro'] = (G.est.dano[fuente || 'otro'] || 0) + ef;
     e.vida -= d;
+    if (e.vida > 0 && (e.tipo === 'blindado' || e.tipo === 'jefe') && (fuente === 'ametralladora' || fuente === 'rotativo')) SON.sfx('metal', 1, e.x);   // bala contra blindaje
     if (e.vida <= 0) {
       const premio = premioDe(e);
       G.creditos += premio;
@@ -917,7 +979,10 @@
       if (e.def.jefe) G.est.jefes++;
       G.bajas++;
       G.guardado.bajasTotales++;
-      SON.sfx(e.def.jefe ? 'grande' : e.tipo === 'blindado' || e.tipo === 'dron' ? 'explosion' : 'muerte', e.def.jefe || e.tipo === 'blindado' || e.tipo === 'dron' ? 0.6 : 1);
+      // v0.35: sonido de muerte según el tipo
+      const sm = e.def.jefe ? 'grande' : e.tipo === 'dron' ? 'dronCae' : e.tipo === 'corredor' ? 'muerteRapida' : e.tipo === 'saboteador' ? 'chispazo'
+        : e.tipo === 'blindado' || e.tipo === 'calefactor' || e.tipo === 'nodriza' ? 'explosion' : 'muerte';
+      SON.sfx(sm, sm === 'explosion' || sm === 'grande' ? 0.6 : 1, e.x);
       if (e.def.jefe) { G.efectos.push({ k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.9, e: 3, jefe: true, muere: e.tipo, ang: e.va }); aviso('¡' + e.def.nombre + ' destruido! +' + premio + 'cr'); }
       else G.efectos.push(e.tipo === 'blindado' || e.tipo === 'dron' ? { k: 'explosion', x: e.x, y: e.y, t: 0, dur: 0.4, muere: e.tipo, ang: e.va } : { k: 'polvo', x: e.x, y: e.y, t: 0, dur: 0.3, muere: e.tipo, ang: e.va });
       flotar(e.x, e.y - 10, '+' + premio, premio);
@@ -1357,7 +1422,7 @@
       if (s.arma === 'bala') {
         // Impacto inmediato (el cañón rotativo reparte el disparo entre varios objetivos)
         const objs = s.objetivos > 1 ? [e, ...otrosObjetivos(t, e, s.objetivos - 1)] : [e];
-        SON.sfx('bala');
+        SON.sfx('bala', 1, t.x);
         for (const o of objs) {
           G.efectos.push({ k: 'traza', x1: t.x, y1: t.y, x2: o.x, y2: o.y, t: 0, dur: 0.07, h: (o.lento > 0 || o.congelado > 0) && bonoALentos(t) > 1 });
           danar(o, s.dano, t);
@@ -1365,7 +1430,7 @@
       } else if (s.arma === 'plasma') {
         t.tiros = (t.tiros || 0) + 1;
         const critico = !!s.critCada && t.tiros % s.critCada === 0;
-        SON.sfx('plasma');
+        SON.sfx('plasma', 1, t.x);
         G.proyectiles.push({ k: 'plasma', x: t.x, y: t.y, tx: e.x, ty: e.y, obj: e, vel: s.velProyectil, dano: s.dano * (critico ? s.critMult : 1), onda: s.onda || 0, critico, torre: t, espera: 0, congela: s.congelaImpacto || 0 });
       } else if (s.arma === 'rayo') {
         const lista = cadena(e, s.saltos, s.radioSalto, s.antiaerea);
@@ -1376,9 +1441,9 @@
           f *= s.caida;
         }
         efectoCadena(t.x, t.y, lista, 0xfff07a);
-        SON.sfx('rayo');
+        SON.sfx('rayo', 1, t.x);
       } else if (s.arma === 'misil') {
-        SON.sfx('misil');
+        SON.sfx('misil', 1, t.x);
         for (let i = 0; i < (s.salva || 1); i++) {
           const o = i === 0 || !(s.salva > 2) ? e : (otrosObjetivos(t, e, s.salva - 1)[i - 1] || e);   // salvas grandes reparten objetivos
           G.proyectiles.push({ k: 'misil', x: t.x, y: t.y, tx: o.x, ty: o.y, obj: o, vel: s.velProyectil, dano: s.dano, radio: s.radio, aturde: (s.aturdePrimero && i > 0) ? 0 : (s.aturde || 0), torre: t, espera: i * 0.18, lado: i % 2 ? 1 : -1, multAire: s.multAire || 1, saltos: s.saltosImpacto || 0, congela: s.congelaImpacto || 0, minas: s.minasImpacto || 0 });
@@ -1419,7 +1484,7 @@
           danar(e, p.dano * (e.def.aereo ? (p.multAire || 1) : 1), p.torre);
         }
         G.efectos.push({ k: 'explosion', x: p.x, y: p.y, t: 0, dur: 0.4, e: p.radio / 20 });
-        SON.sfx('explosion');
+        SON.sfx('explosion', 1, p.x);
         if (p.congela) {
           // Bombardero criogénico: congela todo lo de tierra en el radio (jefes no)
           for (const e of G.enemigos) {
@@ -3305,7 +3370,13 @@
       // Música según la situación y zumbido de los láser
       if (SON.activo()) {
         const hayJefe = G.enemigos.some(e => e.def.jefe && e.vivo);
-        SON.fijarIntensidad(G.fase !== 'jugando' ? 0 : G.pausa ? 1 : hayJefe ? 3 : (G.enemigos.length || G.generando) ? 2 : 1);
+        const titan = G.fase === 'jugando' && G.enemigos.some(e => e.tipo === 'jefeFinal' && e.vivo);
+        SON.fijarIntensidad(G.fase !== 'jugando' ? 0 : G.pausa ? 1 : titan ? 4 : hayJefe ? 3 : (G.enemigos.length || G.generando) ? 2 : 1);
+        // v0.35: alarma de la base con pocas vidas (más seguida al final)
+        if (G.fase === 'jugando' && !G.pausa && G.vidas > 0) {
+          const k = G.vidas / Math.max(1, D.inicio.vidas);
+          if (k <= 0.25 && G.t - (G.tAlarma || -99) > (k <= 0.1 ? 1.2 : 2.4)) { G.tAlarma = G.t; SON.sfx('alarma', k <= 0.1 ? 1 : 0.7, centroBase().x); }
+        }
         SON.laser(G.fase === 'jugando' && !G.pausa && G.torres.some(t => t.haz && t.activa));
       }
       tUI += delta;
@@ -3727,7 +3798,7 @@
   }
   // Preferencias de sonido: se guardan con el resto de los datos del jugador
   function guardarSonido() {
-    G.guardado.sonido = { musica: SON.cfg.musica, efectos: SON.cfg.efectos };
+    G.guardado.sonido = { musica: SON.cfg.musica, efectos: SON.cfg.efectos, volMusica: SON.cfg.volMusica, volEfectos: SON.cfg.volEfectos };
     guardar();
     SON.aplicarCfg();
     pintarSonido();
@@ -3742,6 +3813,40 @@
     poner($('veloEfectos'), 'textContent', 'Efectos: ' + (SON.cfg.efectos ? 'sí' : 'no'));
     $('veloMusica').classList.toggle('off', !SON.cfg.musica);
     $('veloEfectos').classList.toggle('off', !SON.cfg.efectos);
+    pintarVolumen();
+  }
+  // v0.35: deslizadores de volumen de música y efectos en el menú (se crean por código bajo los botones de audio)
+  function pintarVolumen() {
+    let caja = $('veloVolumen');
+    if (!caja) {
+      const audio = $('veloAudio');
+      if (!audio) return;
+      caja = document.createElement('div');
+      caja.id = 'veloVolumen';
+      caja.style.cssText = 'display:flex;flex-direction:column;gap:6px;width:100%;max-width:320px;margin:4px auto 0;font-size:13px;color:#9fb3cc';
+      for (const [k, txt] of [['volMusica', 'Volumen música'], ['volEfectos', 'Volumen efectos']]) {
+        const fila = document.createElement('label');
+        fila.style.cssText = 'display:flex;align-items:center;gap:10px';
+        fila.innerHTML = '<span style="flex:0 0 118px">' + txt + '</span><input type="range" min="0" max="100" step="5" style="flex:1;accent-color:#3ddc6a"><b style="flex:0 0 34px;text-align:right;font-weight:600"></b>';
+        const inp = fila.querySelector('input');
+        inp.dataset.k = k;
+        inp.addEventListener('input', () => {
+          SON.cfg[k] = inp.value / 100;
+          if (k === 'volMusica' && inp.value > 0) SON.cfg.musica = true;
+          if (k === 'volEfectos' && inp.value > 0) SON.cfg.efectos = true;
+          SON.aplicarCfg();
+          fila.querySelector('b').textContent = inp.value + '%';
+        });
+        inp.addEventListener('change', () => { if (k === 'volEfectos') SON.sfx('mejorar'); guardarSonido(); });
+        caja.appendChild(fila);
+      }
+      audio.after(caja);
+    }
+    for (const inp of caja.querySelectorAll('input')) {
+      const v = Math.round(SON.cfg[inp.dataset.k] * 100);
+      if (document.activeElement !== inp) inp.value = v;
+      inp.parentNode.querySelector('b').textContent = v + '%';
+    }
   }
 
   // Línea de historia bajo los selectores: la del escenario elegido (o la del modo infinito)
@@ -4143,7 +4248,8 @@
   $('veloCredito').textContent = 'Creado por ' + D.autor + ' · Versión ' + D.version;
   modo = G.guardado.modo === 'infinito' ? 'infinito' : 'campana';
   cargarMapa(mapaAbierto(G.guardado.mapa) ? G.guardado.mapa : Object.keys(D.mapas)[0]);
-  if (G.guardado.sonido) { SON.cfg.musica = G.guardado.sonido.musica !== false; SON.cfg.efectos = G.guardado.sonido.efectos !== false; }
+  if (G.guardado.sonido) { const gs = G.guardado.sonido; SON.cfg.musica = gs.musica !== false; SON.cfg.efectos = gs.efectos !== false;
+    if (typeof gs.volMusica === 'number') SON.cfg.volMusica = gs.volMusica; if (typeof gs.volEfectos === 'number') SON.cfg.volEfectos = gs.volEfectos; }
   armarBotonesTorre();
   conectarBotones();
   pintarSonido();
