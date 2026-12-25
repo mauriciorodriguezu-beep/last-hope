@@ -1784,7 +1784,9 @@
   function dibujarDecor() {
     const g = gDecor; if (!g) return;
     g.clear();
+    const SD = VFX ? 0 : 1;   // con efectos, las sombras duras se reemplazan por las suaves (sombrasDecor)
     const ocup = new Set(G.torres.map(t => Math.floor(t.x / C) + ',' + Math.floor(t.y / C)));
+    sombrasDecor(celdasDecor.filter(q => !ocup.has(q.c + ',' + q.f)));
     for (const q of celdasDecor) {
       if (ocup.has(q.c + ',' + q.f)) continue;
       const x = q.x + q.dx, y = q.y + q.dy, s = q.s, tema = MAPA.tema;
@@ -1792,17 +1794,17 @@
       g.save(); g.translateCanvas(x, y); g.scaleCanvas(K, K); g.translateCanvas(-x, -y);
       if (tema === 'selva') {
         if (q.v < 0.75) {   // árbol: sombra alargada y copa de varias capas
-          g.fillStyle(0x000000, 0.22).fillEllipse(x + 7 * s, y + 8 * s, 34 * s, 28 * s);
+          g.fillStyle(0x000000, 0.22 * SD).fillEllipse(x + 7 * s, y + 8 * s, 34 * s, 28 * s);
           for (const [ox, oy, rr, col] of [[-6, 3, 10, 0x2c5326], [6, 4, 9, 0x2c5326], [0, -6, 10, 0x2c5326], [-4, -2, 9, 0x3d7232], [5, -3, 8, 0x3d7232], [0, 2, 8, 0x3d7232], [-4, -5, 5, 0x5f9a45], [3, -6, 4, 0x6fae4f]])
             g.fillStyle(col, 1).fillCircle(x + ox * s, y + oy * s, rr * s);
         } else {   // arbusto con flores
-          g.fillStyle(0x000000, 0.18).fillEllipse(x + 3, y + 4, 20 * s, 14 * s);
+          g.fillStyle(0x000000, 0.18 * SD).fillEllipse(x + 3, y + 4, 20 * s, 14 * s);
           for (const [ox, oy, rr] of [[-4, 1, 6], [4, 1, 6], [0, -3, 6]]) g.fillStyle(0x3a6a2e, 1).fillCircle(x + ox * s, y + oy * s, rr * s);
           for (let k = 0; k < 4; k++) g.fillStyle(k % 2 ? 0xe86a8a : 0xf2d34a, 1).fillCircle(x + Math.cos(q.a + k * 1.6) * 5 * s, y + Math.sin(q.a + k * 1.6) * 4 * s, 1.4);
         }
       } else if (tema === 'nieve') {
         if (q.v < 0.65) {   // pino nevado visto desde arriba
-          g.fillStyle(0x000000, 0.18).fillEllipse(x + 6 * s, y + 7 * s, 28 * s, 24 * s);
+          g.fillStyle(0x000000, 0.18 * SD).fillEllipse(x + 6 * s, y + 7 * s, 28 * s, 24 * s);
           for (const [rr, col, n] of [[14, 0x274a3d, 9], [10, 0x346052, 8], [6, 0x40705f, 7]]) {
             const pts = []; for (let k = 0; k < n * 2; k++) { const an = q.a + k * Math.PI / n, rad = (k % 2 ? 0.55 : 1) * rr * s; pts.push({ x: x + Math.cos(an) * rad, y: y + Math.sin(an) * rad }); }
             g.fillStyle(col, 1).fillPoints(pts, true);
@@ -1811,7 +1813,7 @@
           g.fillStyle(0xf4f8fb, 1).fillCircle(x - 1, y - 1, 2.4 * s);
         } else {   // bloque de hielo
           const pts = [[-11, -4], [-4, -10], [9, -7], [12, 3], [3, 10], [-9, 7]].map(([a, b]) => ({ x: x + a * s, y: y + b * s }));
-          g.fillStyle(0x000000, 0.15).fillPoints(pts.map(p => ({ x: p.x + 4, y: p.y + 5 })), true);
+          g.fillStyle(0x000000, 0.15 * SD).fillPoints(pts.map(p => ({ x: p.x + 4, y: p.y + 5 })), true);
           g.fillStyle(0xbfe3ef, 1).fillPoints(pts, true);
           g.lineStyle(1.2, 0x86bfd3, 1).strokePoints(pts, true);
           g.fillStyle(0xffffff, 0.75).fillPoints([pts[0], pts[1], { x: x + 2 * s, y: y - 3 * s }, { x: x - 5 * s, y: y }], true);
@@ -1820,14 +1822,14 @@
         if (q.v < 0.6) {   // auto abandonado
           const col = [0x8a3a32, 0x3a5a8a, 0xb0a060, 0x5a6a5a][Math.floor(q.v * 6.6) % 4];
           const cuerpo = [[-11, -6], [11, -6], [12, 6], [-11, 6]];
-          poli(g, x + 3, y + 4, q.a, cuerpo, 0x000000, 0.22);
+          poli(g, x + 3, y + 4, q.a, cuerpo, 0x000000, 0.22 * SD);
           poli(g, x, y, q.a, [[-12, -6], [12, -6], [12, 6], [-12, 6]], col, 1);
           poli(g, x, y, q.a, [[-5, -5], [5, -5], [5, 5], [-5, 5]], Phaser.Display.Color.ValueToColor(col).lighten(15).color, 1);
           poli(g, x, y, q.a, [[5, -5], [8, -4.5], [8, 4.5], [5, 5]], 0x2a3440, 1);   // parabrisas
           poli(g, x, y, q.a, [[-8, -4.5], [-5, -5], [-5, 5], [-8, 4.5]], 0x2a3440, 1);
           g.fillStyle(0x3a3833, 0.6).fillCircle(x + Math.cos(q.a + 2.4) * 9, y + Math.sin(q.a + 2.4) * 9, 2.5);   // escombro al lado
         } else if (q.v < 0.85) {   // barreras de hormigón
-          for (let k = -1; k <= 1; k++) { const cx = x + Math.cos(q.a) * k * 9, cy = y + Math.sin(q.a) * k * 9; poli(g, cx + 2, cy + 3, q.a, [[-4.5, -3], [4.5, -3], [4.5, 3], [-4.5, 3]], 0x000000, 0.2); poli(g, cx, cy, q.a, [[-4.5, -3], [4.5, -3], [4.5, 3], [-4.5, 3]], 0xc9c4b8, 1); poli(g, cx, cy, q.a, [[-4.5, -0.8], [4.5, -0.8], [4.5, 0.8], [-4.5, 0.8]], 0xd9573a, 1); }
+          for (let k = -1; k <= 1; k++) { const cx = x + Math.cos(q.a) * k * 9, cy = y + Math.sin(q.a) * k * 9; poli(g, cx + 2, cy + 3, q.a, [[-4.5, -3], [4.5, -3], [4.5, 3], [-4.5, 3]], 0x000000, 0.2 * SD); poli(g, cx, cy, q.a, [[-4.5, -3], [4.5, -3], [4.5, 3], [-4.5, 3]], 0xc9c4b8, 1); poli(g, cx, cy, q.a, [[-4.5, -0.8], [4.5, -0.8], [4.5, 0.8], [-4.5, 0.8]], 0xd9573a, 1); }
         } else {   // cráter
           g.fillStyle(0x4a463f, 0.8).fillEllipse(x, y, 24 * s, 18 * s);
           g.fillStyle(0x2f2c27, 0.9).fillEllipse(x + 1, y + 1, 15 * s, 11 * s);
@@ -1835,7 +1837,7 @@
         }
       } else if (tema === 'terminus') {
         if (q.v < 0.55) {   // gabinete de servidores con luces
-          poli(g, x + 3, y + 4, q.a > Math.PI ? 0 : Math.PI / 2, [[-10, -7], [10, -7], [10, 7], [-10, 7]], 0x000000, 0.35);
+          poli(g, x + 3, y + 4, q.a > Math.PI ? 0 : Math.PI / 2, [[-10, -7], [10, -7], [10, 7], [-10, 7]], 0x000000, 0.35 * SD);
           const an = q.a > Math.PI ? 0 : Math.PI / 2;
           poli(g, x, y, an, [[-10, -7], [10, -7], [10, 7], [-10, 7]], 0x38d6e8, 0.5);
           poli(g, x, y, an, [[-9.2, -6.2], [9.2, -6.2], [9.2, 6.2], [-9.2, 6.2]], 0x2a3550, 1);
@@ -1845,7 +1847,7 @@
           for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(x - 16, y + k * 3); for (let t = 1; t <= 8; t++) g.lineTo(x - 16 + t * 4, y + k * 3 + Math.sin(t * 0.8 + q.a + k) * 4); g.strokePath(); }
           g.lineStyle(1, 0xff4a5a, 0.5); g.beginPath(); g.moveTo(x - 16, y); for (let t = 1; t <= 8; t++) g.lineTo(x - 16 + t * 4, y + Math.sin(t * 0.8 + q.a) * 4); g.strokePath();
         } else {   // rejilla de ventilación
-          g.fillStyle(0x000000, 0.3).fillRect(x - 9, y - 7, 20, 16);
+          g.fillStyle(0x000000, 0.3 * SD).fillRect(x - 9, y - 7, 20, 16);
           g.fillStyle(0x2a3144, 1).fillRect(x - 11, y - 9, 20, 16);
           g.lineStyle(1, 0x0f131c, 1); for (let k = 0; k < 5; k++) g.lineBetween(x - 9, y - 6 + k * 3, x + 7, y - 6 + k * 3);
           g.lineStyle(1, 0x38d6e8, 0.4).strokeRect(x - 11, y - 9, 20, 16);
@@ -1854,17 +1856,17 @@
         if (q.v < 0.5) {   // rocas grandes
           for (const [ox, oy, sz] of [[0, 0, 11], [9, 5, 6], [-8, 6, 5]]) {
             const pts = Array.from({ length: 7 }, (_, k) => { const an = q.a + k * 0.9, rad = sz * s * (0.75 + 0.25 * Math.sin(k * 2.3 + q.a)); return { x: x + ox + Math.cos(an) * rad, y: y + oy + Math.sin(an) * rad * 0.8 }; });
-            g.fillStyle(0x000000, 0.2).fillPoints(pts.map(p => ({ x: p.x + 4, y: p.y + 4 })), true);
+            g.fillStyle(0x000000, 0.2 * SD).fillPoints(pts.map(p => ({ x: p.x + 4, y: p.y + 4 })), true);
             g.fillStyle(0x9c8466, 1).fillPoints(pts, true);
             g.fillStyle(0xc2a982, 1).fillEllipse(x + ox - sz * 0.25, y + oy - sz * 0.3, sz * s * 1.1, sz * s * 0.7);
           }
         } else if (q.v < 0.8) {   // cajas y barriles del puesto
-          poli(g, x + 3, y + 4, q.a, [[-7, -7], [7, -7], [7, 7], [-7, 7]], 0x000000, 0.2);
+          poli(g, x + 3, y + 4, q.a, [[-7, -7], [7, -7], [7, 7], [-7, 7]], 0x000000, 0.2 * SD);
           poli(g, x, y, q.a, [[-7, -7], [7, -7], [7, 7], [-7, 7]], 0x6b6a3a, 1);
           poli(g, x, y, q.a, [[-7, -1], [7, -1], [7, 1], [-7, 1]], 0x4e4d2a, 1);
-          for (const [ox, oy] of [[11, -4], [12, 6]]) { const bx = x + ox, by = y + oy; g.fillStyle(0x000000, 0.2).fillCircle(bx + 2, by + 3, 4.5); g.fillStyle(0x8a4a2a, 1).fillCircle(bx, by, 4.5); g.lineStyle(1, 0x5a2e18, 1).strokeCircle(bx, by, 3); }
+          for (const [ox, oy] of [[11, -4], [12, 6]]) { const bx = x + ox, by = y + oy; g.fillStyle(0x000000, 0.2 * SD).fillCircle(bx + 2, by + 3, 4.5); g.fillStyle(0x8a4a2a, 1).fillCircle(bx, by, 4.5); g.lineStyle(1, 0x5a2e18, 1).strokeCircle(bx, by, 3); }
         } else {   // restos de vehículo oxidado
-          poli(g, x + 3, y + 4, q.a, [[-13, -7], [13, -7], [13, 7], [-13, 7]], 0x000000, 0.22);
+          poli(g, x + 3, y + 4, q.a, [[-13, -7], [13, -7], [13, 7], [-13, 7]], 0x000000, 0.22 * SD);
           poli(g, x, y, q.a, [[-13, -7], [13, -7], [13, 7], [-13, 7]], 0x7a5a3a, 1);
           poli(g, x, y, q.a, [[-6, -5], [6, -5], [6, 5], [-6, 5]], 0x5a3f28, 1);
           for (const [ox, oy] of [[-9, -8], [9, -8], [-9, 8], [9, 8]]) { const c2 = Math.cos(q.a), s2 = Math.sin(q.a); g.fillStyle(0x2a2622, 1).fillCircle(x + ox * c2 - oy * s2, y + ox * s2 + oy * c2, 2.6); }
@@ -1875,6 +1877,7 @@
   }
 
   function dibujarFondo(g) {
+    charcos = [];
     const r = azar(20261111 + mapaId.length * 97), T = TM;
     // Suelo con manchas claras y oscuras
     g.fillStyle(T.suelo, 1).fillRect(0, 0, W, H);
@@ -1886,6 +1889,7 @@
     if (T.hojas) {
       for (let i = 0; i < 9; i++) {
         const x = r() * W, y = r() * H, a = 14 + r() * 22;
+        charcos.push({ x, y, a });
         g.fillStyle(0x2e4f3a, 0.55).fillEllipse(x, y, a * 1.6, a);
         g.fillStyle(0x5d8f86, 0.45).fillEllipse(x - 2, y - 2, a * 1.3, a * 0.7);
       }
@@ -2828,6 +2832,219 @@
   // en modo compatible (canvas) quedan sombras, partículas y luz sin brillo. Si el teléfono baja de ~38 cuadros por
   // segundo durante 4 s, se apaga el brillo y se reducen las partículas solas.
   let vfx = null;
+  // ===================== v0.38 — Relieve, sombras suaves, niebla, agua, borde de luz y tono ACES =====================
+  // Todo es dibujo: no cambia ninguna regla. El ruido y la oclusión se calculan UNA vez por mapa y quedan en una imagen.
+  // SOL: la luz viene siempre de arriba a la izquierda (así están pintadas las piezas); por mapa cambian largo y fuerza.
+  const SOL = {
+    desierto: { largo: 1.35, alfa: 0.42 }, ciudad: { largo: 1.0, alfa: 0.36 }, nieve: { largo: 1.6, alfa: 0.30 },
+    selva: { largo: 0.9, alfa: 0.46 }, terminus: { largo: 0.35, alfa: 0.60 }
+  };
+  // Ruido por mapa: esc = tamaño de mancha (px), ex/ey = estiramiento, f = fuerza de las manchas, grano = textura fina
+  const RUIDO = {
+    desierto: { esc: 90, ex: 2.6, ey: 1, f: 0.50, grano: 0.10 }, ciudad: { esc: 80, ex: 1, ey: 1, f: 0.30, grano: 0.10 },
+    nieve: { esc: 110, ex: 1.8, ey: 1, f: 0.42, grano: 0.05 }, selva: { esc: 65, ex: 1, ey: 1, f: 0.38, grano: 0.12 },
+    terminus: { esc: 60, ex: 1, ey: 1, f: 0.42, grano: 0.08 }
+  };
+  const NIEBLA = {
+    selva: { color: 0xdcebd8, bajo: 0.26, alto: 0.10 }, nieve: { color: 0xffffff, bajo: 0.34, alto: 0.14 },
+    terminus: { color: 0x6fb8d8, bajo: 0.24, alto: 0.08 }
+  };
+  // Ruido de valor en una grilla que se repite cada "per" celdas (sirve para azulejos sin costura)
+  function crearRuido(semilla, per) {
+    const r = azar(semilla), t = new Float32Array(per * per);
+    for (let i = 0; i < t.length; i++) t[i] = r();
+    const una = (x, y, P) => {
+      const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+      const a = ((x0 % P) + P) % P, b = (a + 1) % P, c = (((y0 % P) + P) % P) * per, d = ((((y0 + 1) % P) + P) % P) * per;
+      const p = t[c + a], q = t[c + b], m = t[d + a], n = t[d + b];
+      return p + (q - p) * u + (m - p) * v + (p - q - m + n) * u * v;
+    };
+    return (x, y, oct, P) => {   // suma de octavas, 0–1
+      let s2 = 0, a = 0.5, tot = 0, f = 1;
+      for (let o = 0; o < oct; o++) { s2 += a * una(x * f, y * f, Math.min(per, P * f)); tot += a; a *= 0.5; f *= 2; }
+      return s2 / tot;
+    };
+  }
+  function lienzo(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function trazoCamino(x, ancho, dx, dy) {
+    x.lineWidth = ancho; x.lineJoin = 'miter'; x.lineCap = 'square';
+    for (const R of RUTAS) { x.beginPath(); R.puntos.forEach((p, i) => i ? x.lineTo(p.x + dx, p.y + dy) : x.moveTo(p.x + dx, p.y + dy)); x.stroke(); }
+  }
+  function pintarRelieve() {
+    const v = vfx, sc = v.sc;
+    if (v.relieveMapa === mapaId) return;
+    v.relieveMapa = mapaId;
+    const N = RUIDO[MAPA.tema] || RUIDO.desierto, ruido = crearRuido(4000 + mapaId.length * 53, 64), r = azar(99);
+    const osc = [(TM.oscuro >> 16 & 255) * 0.45, (TM.oscuro >> 8 & 255) * 0.45, (TM.oscuro & 255) * 0.45];
+    const cla = [TM.claro >> 16 & 255, TM.claro >> 8 & 255, TM.claro & 255].map(k => k + (255 - k) * 0.35);
+    // 1) Manchas y grano del suelo
+    const c1 = lienzo(W, H), x1 = c1.getContext('2d'), im = x1.createImageData(W, H), d = im.data;
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
+      const n = (ruido(x / (N.esc * N.ex) + 3, y / (N.esc * N.ey) + 7, 4, 64) - 0.5) * 2;
+      const k = Math.max(-1, Math.min(1, n * 1.5)) * N.f + (r() - 0.5) * N.grano * 2, c = k < 0 ? osc : cla;
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = Math.min(150, Math.abs(k) * 255);
+    }
+    x1.putImageData(im, 0, 0);
+    x1.globalCompositeOperation = 'destination-out';
+    x1.strokeStyle = 'rgba(0,0,0,0.5)'; trazoCamino(x1, ANCHO_CAMINO + 3, 0, 0);   // en el camino, a media fuerza
+    x1.globalCompositeOperation = 'source-over';
+    // 2) Oclusión: el suelo se oscurece suavemente junto al camino y alrededor de la base
+    const c2 = lienzo(W, H), x2 = c2.getContext('2d');
+    x2.strokeStyle = 'rgba(0,0,0,0.045)';
+    for (let k = 1; k <= 6; k++) trazoCamino(x2, ANCHO_CAMINO + 4 + k * 3, 0, 0);
+    x2.globalCompositeOperation = 'destination-out'; x2.strokeStyle = '#000'; trazoCamino(x2, ANCHO_CAMINO + 3, 0, 0);
+    x1.drawImage(c2, 0, 0);
+    // 3) Camino hundido: sombra interior del lado del sol (solo caminos de tierra, arena o nieve)
+    if (!TM.ciudad && !TM.terminus) {
+      const c3 = lienzo(W, H), x3 = c3.getContext('2d');
+      x3.strokeStyle = 'rgba(0,0,0,0.30)'; trazoCamino(x3, ANCHO_CAMINO, 0, 0);
+      x3.globalCompositeOperation = 'destination-out'; x3.strokeStyle = 'rgba(0,0,0,0.42)';
+      for (let k = 1; k <= 6; k++) trazoCamino(x3, ANCHO_CAMINO, k * 1.1, k * 1.1);
+      x3.strokeStyle = '#000'; trazoCamino(x3, ANCHO_CAMINO, 7, 7);
+      x1.drawImage(c3, 0, 0);
+    }
+    // 4) Base: se limpia el ruido sobre ella y se le da sombra de contacto alrededor
+    const fin = PUNTOS[PUNTOS.length - 1], cen = baseCentral();
+    const formaBase = m => { x1.beginPath(); if (cen) x1.arc(fin.x, fin.y, RADIO_BASE + m, 0, Math.PI * 2); else x1.rect(W - 36 - m, fin.y - 32 - m, 40 + 2 * m, 64 + 2 * m); x1.fill(); };
+    x1.fillStyle = 'rgba(0,0,0,0.06)'; for (let k = 1; k <= 6; k++) formaBase(k * 2);
+    x1.globalCompositeOperation = 'destination-out'; x1.fillStyle = '#000'; formaBase(0);
+    if (sc.textures.exists('vfx_relieve')) {
+      const tx = sc.textures.get('vfx_relieve'), cx = tx.getContext();
+      cx.globalCompositeOperation = 'source-over'; cx.clearRect(0, 0, W, H); cx.drawImage(c1, 0, 0); tx.refresh();
+    } else { sc.textures.addCanvas('vfx_relieve', c1); v.relieve = sc.add.image(0, 0, 'vfx_relieve').setOrigin(0, 0).setDepth(0.1); }
+  }
+  // Texturas de sombra (difuminadas) y de niebla (azulejo sin costura)
+  function relieveCrear(sc) {
+    const c = lienzo(64, 64), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.4, 'rgba(0,0,0,0.78)'); g.addColorStop(0.75, 'rgba(0,0,0,0.22)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    sc.textures.addCanvas('vfx_sombraSuave', c);
+    if (sc.sys.game.renderer.type === Phaser.WEBGL) {
+      const n = 256, cn = lienzo(n, n), xn = cn.getContext('2d'), im = xn.createImageData(n, n), ru = crearRuido(777, 64);
+      for (let y = 0, i = 0; y < n; y++) for (let q = 0; q < n; q++, i += 4) {
+        const k = Math.max(0, Math.min(1, (ru(q / 64, y / 64, 5, 4) - 0.40) * 2.6));
+        im.data[i] = im.data[i + 1] = im.data[i + 2] = 255; im.data[i + 3] = k * k * (3 - 2 * k) * 255;
+      }
+      xn.putImageData(im, 0, 0); sc.textures.addCanvas('vfx_niebla', cn);
+    }
+  }
+  // Reserva de imágenes de sombra: se reutilizan cada cuadro en vez de crearlas
+  function poolSombras(sc, prof) {
+    const l = []; let n = 0;
+    return {
+      ini() { n = 0; },
+      pon(x, y, w, h, alfa, ang) {
+        const o = l[n] || (l[n] = sc.add.image(0, 0, 'vfx_sombraSuave').setDepth(prof)); n++;
+        o.setVisible(true).setPosition(x, y).setScale(w / 64, h / 64).setAlpha(alfa).setRotation(ang || 0);
+      },
+      fin() { for (let i = n; i < l.length; i++) if (l[i].visible) l[i].setVisible(false); }
+    };
+  }
+  function sombrasVivas() {
+    const P = vfx.pool, sol = SOL[MAPA.tema] || SOL.desierto, q = Math.PI / 4;
+    P.ini();
+    for (const t of G.torres) {
+      P.pon(t.x + 1, t.y + 1, 52, 52, sol.alfa * 0.95);                                              // contacto
+      P.pon(t.x + 9 * sol.largo, t.y + 9 * sol.largo, 44 + 16 * sol.largo, 38, sol.alfa * 0.8, q);     // sombra del sol
+    }
+    for (const e of G.enemigos) {
+      if (e.oculto) continue;
+      const jefe = !!e.def.jefe, grande = e.tipo === 'blindado' || e.tipo === 'nodriza' || e.tipo === 'calefactor';
+      const w = (jefe ? 40 : grande ? 24 : 16) * (ESC_ENEMIGO[e.tipo] || 1.3);
+      if (e.def.aereo) P.pon(e.x + 13, e.y + 17, w * 1.5, w * 1.1, sol.alfa * 0.6);
+      else P.pon(e.x + 4 * sol.largo, e.y + 4 * sol.largo, w * (1.35 + 0.3 * sol.largo), w * 1.25, sol.alfa * 0.95, q);
+    }
+    P.fin();
+  }
+  function sombrasDecor(lista) {
+    const P = vfx && vfx.poolDecor; if (!P) return;
+    const sol = SOL[MAPA.tema] || SOL.desierto, K = DECOR_ESC[MAPA.tema] || 1.4;
+    P.ini();
+    for (const q of lista) {
+      const plano = (MAPA.tema === 'ciudad' && q.v >= 0.85) || (MAPA.tema === 'terminus' && q.v >= 0.55 && q.v < 0.8);   // cráter y cables: sin altura
+      if (plano) continue;
+      const x = q.x + q.dx, y = q.y + q.dy, w = 30 * K;
+      P.pon(x + 1, y + 1, w * 1.05, w * 1.0, sol.alfa * 0.7);
+      P.pon(x + 7 * sol.largo, y + 7 * sol.largo, w * (0.95 + 0.35 * sol.largo), w * 0.85, sol.alfa * 0.75, Math.PI / 4);
+    }
+    P.fin();
+  }
+  // Agua: red de luz que ondula en los charcos de la selva
+  let charcos = [];
+  function aguaViva() {
+    const g = vfx.agua; g.clear();
+    if (!charcos.length || vfx.factor < 1) return;
+    const t = G.t;
+    for (const c of charcos) {
+      for (let k = 0; k < 3; k++) {
+        const rr = 0.28 + k * 0.24; let ant = null;
+        g.lineStyle(1.1, 0xd8fff4, 0.34 + 0.12 * Math.sin(t * 1.7 + k * 2 + c.x));
+        for (let i = 0; i <= 18; i++) {
+          const an = i / 18 * Math.PI * 2, o = rr + 0.09 * Math.sin(an * 3 + t * 1.3 + k * 1.9 + c.x) + 0.06 * Math.sin(an * 5 - t * 1.9 + c.y);
+          const x = c.x - 2 + Math.cos(an) * o * c.a * 0.62, y = c.y - 2 + Math.sin(an) * o * c.a * 0.34;
+          const ok = !CAMINO.has(Math.floor(x / C) + ',' + Math.floor(y / C)) && x > 0 && y > 0 && x < W && y < H;
+          if (ok && ant) g.lineBetween(ant.x, ant.y, x, y);
+          ant = ok ? { x, y } : null;
+        }
+      }
+    }
+  }
+  // Niebla: dos capas que se deslizan a distinta velocidad; la densa va debajo de torres y enemigos para no taparlos
+  function nieblaViva() {
+    const v = vfx, cfg = NIEBLA[MAPA.tema], on = !!cfg && v.webgl && v.factor >= 1;
+    if (!on) { if (v.niebla) for (const o of v.niebla) o.setVisible(false); return; }
+    if (!v.niebla) v.niebla = [1.97, 2.87].map(p => v.sc.add.tileSprite(0, 0, W, H, 'vfx_niebla').setOrigin(0, 0).setDepth(p));
+    const t = G.t;
+    v.niebla.forEach((o, i) => {
+      o.setVisible(true).setTint(cfg.color).setAlpha(i ? cfg.alto : cfg.bajo).setTileScale(i ? 2.6 : 1.7, i ? 1.8 : 1.2);
+      o.tilePositionX = t * (i ? -5 : 3.2); o.tilePositionY = t * (i ? 1.1 : -0.8);
+    });
+  }
+  // Borde de luz: la silueta del enemigo, en un color claro y corrida hacia el sol, se asoma por detrás del dibujo real
+  let modoBorde = null, kSombra = 1;
+  function envolverPincel(g) {
+    const f0 = g.fillStyle, l0 = g.lineStyle;
+    g.fillStyle = function (c, a) {
+      if (a === undefined) a = 1;
+      if (modoBorde !== null) return f0.call(g, modoBorde, a > 0.6 ? 0.8 : 0);
+      return f0.call(g, c, c === COL.sombra && a < 0.4 ? a * kSombra : a);   // las sombras duras ceden a las suaves
+    };
+    g.lineStyle = function (w, c, a) { return modoBorde !== null ? l0.call(g, w, modoBorde, (a === undefined ? 1 : a) > 0.6 ? 0.8 : 0) : l0.call(g, w, c, a); };
+  }
+  const COLOR_BORDE = { desierto: 0xfff1c8, ciudad: 0xf4f1e6, nieve: 0xffffff, selva: 0xf2ffc4, terminus: 0x8fe9ff };
+  function bordeLuz(g, e) {
+    const s2 = Object.create(e);
+    s2.vida = e.vidaMax; s2.congelado = 0; s2.lento = 0; s2.aturdido = 0; s2.x = e.x - 0.6; s2.y = e.y - 0.6;
+    modoBorde = COLOR_BORDE[MAPA.tema] || 0xffffff;
+    try { dibujarEnemigo(g, s2); } finally { modoBorde = null; }
+  }
+  // Tono ACES (curva de cine): comprime los brillos y da contraste. Exposición 0,68: los medios quedan igual y los blancos dejan de quemarse. Mezcla 55%
+  let ClaseAces = null;
+  function tonoAces(cam, on) {
+    try {
+      if (!ClaseAces) {
+        ClaseAces = class TonoAces extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline {
+          constructor(game) {
+            super({ game, name: 'TonoAces', fragShader: [
+              'precision mediump float;', 'uniform sampler2D uMainSampler;', 'varying vec2 outTexCoord;',
+              'vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }',
+              'void main() {',
+              '  vec4 c = texture2D(uMainSampler, outTexCoord);',
+              '  vec3 l = pow(c.rgb, vec3(2.2)) * 0.68;',
+              '  vec3 t = pow(aces(l), vec3(1.0 / 2.2));',
+              '  gl_FragColor = vec4(mix(c.rgb, t, 0.55), c.a);', '}'].join('\n') });
+          }
+        };
+      }
+      cam.removePostPipeline('TonoAces');
+      if (on) {
+        const pl = cam.scene.sys.game.renderer.pipelines;
+        if (!pl.postPipelineClasses.has('TonoAces')) pl.addPostPipeline('TonoAces', ClaseAces);
+        cam.setPostPipeline('TonoAces');
+      }
+    } catch (e) { /* sin tono */ }
+  }
+
   function vfxCrear(sc) {
     const webgl = sc.sys.game.renderer.type === Phaser.WEBGL;
     const tg = sc.make.graphics({ add: false });
@@ -2861,6 +3078,9 @@
     const marcas = sc.add.graphics().setDepth(1.85);   // quemaduras, cráteres y restos sobre el suelo
     vfx = { sc, webgl, sombra, luz, marcas, em, bloom: null, color: null, factor: 1, lento: 0, tPrev: performance.now(),
       fogonazos: [], quemas: [], restos: [], caidas: [], pendientes: [], amb: [], tHumo: 0 };
+    relieveCrear(sc);
+    vfx.pool = poolSombras(sc, 1.89); vfx.poolDecor = poolSombras(sc, 1.87); vfx.agua = sc.add.graphics().setDepth(0.2);
+    envolverPincel(gDin);
     vfxPulsoCrear();
     vfxCalidad(VFX_BAJO);
   }
@@ -2933,6 +3153,7 @@
         v.color = cam.postFX.addColorMatrix();
       } catch (e) { v.bloom = null; v.color = null; }
     }
+    if (v.webgl) tonoAces(cam, !bajo);
     vfxColor();
   }
   // Color de cada escenario (sutil): desierto cálido, ciudad gris, glaciar frío, selva verde, núcleo contrastado
@@ -2941,6 +3162,7 @@
     vfxAmbiente();
     vfx.quemas = []; vfx.restos = []; vfx.caidas = []; vfx.pendientes = [];
     vfx.oscuro = MAPA.tema === 'terminus' || MAPA.tema === 'ciudad';   // suelo oscuro: halos más suaves
+    pintarRelieve(); firmaDecor = '';
     vfxNocheConfig();
     vfxClimaCrear();
     if (!vfx.color) return;
@@ -3113,30 +3335,13 @@
     S.clear(); L.clear();
     vfxNoche();
     vfxClima();
+    sombrasVivas(); aguaViva(); nieblaViva();
     // Partículas al ritmo del juego (quietas en pausa)
     const ts = G.pausa ? 0 : Math.min(G.vel || 1, 2);
     for (const k in v.em) v.em[k].timeScale = ts;
     for (const a of v.amb) a.timeScale = G.pausa ? 0 : 1;
     if (v.clima) for (const e of v.clima.em) e.timeScale = G.pausa ? 0 : 1;
     vfxMarcas();
-
-    // Sombras suaves, con la luz arriba a la izquierda: torres (un bloque corrido), tropas y, más lejos, los aéreos
-    for (const t of G.torres) {
-      S.fillStyle(0x000000, 0.14).fillRoundedRect(t.x - 11, t.y - 9, 32, 32, 9);
-      S.fillStyle(0x000000, 0.2).fillRoundedRect(t.x - 13, t.y - 11, 29, 29, 6);
-    }
-    for (const e of G.enemigos) {
-      if (e.oculto) continue;
-      const jefe = !!e.def.jefe, grande = e.tipo === 'blindado' || e.tipo === 'nodriza' || e.tipo === 'calefactor';
-      const w = (jefe ? 40 : grande ? 24 : 16) * (ESC_ENEMIGO[e.tipo] || 1.3), h = w * 0.62;
-      if (e.def.aereo) {
-        S.fillStyle(0x000000, 0.10).fillEllipse(e.x + 12, e.y + 16, w * 1.05, h * 1.05);
-        S.fillStyle(0x000000, 0.10).fillEllipse(e.x + 12, e.y + 16, w * 0.75, h * 0.75);
-      } else {
-        S.fillStyle(0x000000, 0.12).fillEllipse(e.x + 3, e.y + 4, w * 1.15, h * 1.15);
-        S.fillStyle(0x000000, 0.12).fillEllipse(e.x + 3, e.y + 4, w * 0.85, h * 0.85);
-      }
-    }
 
     // Partículas según los efectos nuevos de este cuadro
     for (const f of G.efectos) {
@@ -3255,7 +3460,8 @@
     if (G.fase === 'jugando' && !G.pausa && fps < 38) v.lento += dt; else v.lento = Math.max(0, v.lento - dt);
     if (v.lento > 4 && (v.bloom || v.factor > 0.5)) {
       if (v.bloom) { try { v.luz.postFX.clear(); } catch (e) { /* nada */ } v.bloom = null; }
-      v.factor = 0.5; v.lento = 0;
+      v.factor = 0.5; v.lento = 0;   // también apaga niebla, agua y borde de luz
+      if (v.webgl) tonoAces(v.sc.cameras.main, false);
       aviso('Efectos visuales reducidos para mantener la fluidez');
     }
   }
@@ -3391,7 +3597,9 @@
         g.lineStyle(1.6, col, e.def.aereo ? 0.45 : 0.7).strokeEllipse(e.x, e.y + 1, rm * 2.1, rm * 1.7);
       }
       g.save(); g.translateCanvas(e.x, e.y); g.scaleCanvas(esc, esc); g.translateCanvas(-e.x, -e.y);
+      if (VFX && vfx) { if (vfx.factor >= 1 && !e.oculto && G.enemigos.length <= 70) bordeLuz(g, e); kSombra = 0; }
       dibujarEnemigo(g, e);
+      kSombra = VFX ? 0.4 : 1;
       g.restore();
       if (e.elite && !e.oculto) {
         const r = (e.def.jefe ? 20 : e.tipo === 'blindado' || e.tipo === 'nodriza' ? 13 : 10) * esc + 1.5 * Math.sin(G.t * 6 + e.dist * 0.05);
