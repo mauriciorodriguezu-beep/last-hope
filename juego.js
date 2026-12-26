@@ -399,13 +399,21 @@
     rotativo: { ang: 32, combo: 1, boca: () => [22.1, 11.6] }, glacial: { ang: 32, combo: 1, boca: () => [18.5, 11.2] }, domo: { ang: 32, combo: 1, boca: () => [8.4, 17.2] },
     reactor: { ang: 32, combo: 1, boca: () => [19.5, 12] }, artilleria: { ang: 32, combo: 1, boca: () => [5.3, 19.6] }, criobomba: { ang: 32, combo: 1, boca: () => [5.5, 20] },
     nucleo: { ang: 1, combo: 1, boca: () => [0, 14] }, tesla: { ang: 1, combo: 1, boca: e => [0, 21.6 + 1.6 * e] }, prismatico: { ang: 1, combo: 1, centro: 1, boca: e => [0, 16 + e] }, minero: { ang: 1, combo: 1, boca: () => [0, 15] }
-  }, ok: {}, pedido: {} };
+  }, ok: {}, pedido: {},
+  // Enemigos y base (v0.41): px = lado del cuadro; ay = altura del suelo en el cuadro; n = fases de caminata; alt = cuánto sube la barra de vida
+  uni: { soldado: { px: 108, ay: 0.5819, n: 4, alt: 5 }, corredor: { px: 108, ay: 0.5546, n: 4, alt: 1 }, blindado: { px: 118, ay: 0.5623, n: 1, alt: 2 }, dron: { px: 124, ay: 0.6195, n: 1, alt: 4 },
+    infiltrador: { px: 98, ay: 0.5755, n: 1, alt: 1 }, calefactor: { px: 114, ay: 0.5782, n: 1, alt: 4 }, nodriza: { px: 154, ay: 0.5669, n: 1, alt: 4 }, saboteador: { px: 124, ay: 0.5956, n: 1, alt: 8 },
+    jefe: { px: 196, ay: 0.5604, n: 1, alt: 6 }, jefeFinal: { px: 226, ay: 0.5782, n: 1, alt: 9 }, base: { px: 258, ay: 0.5344, n: 1 } }, le: [], ne: 0, gb: null, base: null };
   function cargar3D(ks) {   // pide las hojas que falten; mientras llegan, la torre se ve en 2D
     ks = ks.filter(k => !T3D.pedido[k]); if (!ks.length) return;
     for (const k of ks) {
       T3D.pedido[k] = 1; const id = 't3d_' + k;
-      escena.load.once('filecomplete-spritesheet-' + id, () => { T3D.ok[k] = true; T3D.listo = true; });
-      escena.load.spritesheet(id, 't3d/' + k + '.webp', { frameWidth: 144, frameHeight: 144 });
+      escena.load.once('filecomplete-spritesheet-' + id, () => {
+        T3D.ok[k] = true; T3D.listo = true;
+        if (k === 'base') { pintarMapa(); if (vfx) { vfx.relieveMapa = null; pintarRelieve(); } firmaDecor = ''; }   // el terreno se repinta sin la base plana
+      });
+      const lado = T3D.uni[k] ? T3D.uni[k].px : 144;
+      escena.load.spritesheet(id, 't3d/' + k + '.webp', { frameWidth: lado, frameHeight: lado });
     }
     escena.load.start();
   }
@@ -430,6 +438,23 @@
   function origen3D(x, y) {   // si un disparo parte del centro de una torre 3D, lo corre a su boca
     if (T3D.listo) for (const t of G.torres) if (Math.abs(t.x - x) < 3 && Math.abs(t.y - y) < 3 && es3D(t)) return boca3D(t);
     return { x, y };
+  }
+  const enemigo3Dlisto = e => T3D.on && !!T3D.ok[e.tipo] && !!T3D.uni[e.tipo] && !e.oculto;
+  function enemigo3D(e) {
+    const U = T3D.uni[e.tipo], meta = recto(e.def) ? AIRE.ang : anguloEn(e.dist, e.ruta);
+    if (e.va == null) e.va = meta;
+    e.va += Math.atan2(Math.sin(meta - e.va), Math.cos(meta - e.va)) * 0.25;   // giro suave en las curvas
+    const o = T3D.le[T3D.ne] || (T3D.le[T3D.ne] = escena.add.image(0, 0, 't3d_' + e.tipo)); T3D.ne++;
+    const i = ((Math.round(e.va / (Math.PI * 2) * 32) % 32) + 32) % 32, fase = U.n > 1 ? Math.floor(e.dist / (e.tipo === 'corredor' ? 5 : 4)) % U.n : 0;
+    o.setTexture('t3d_' + e.tipo, fase * 32 + i).setOrigin(0.5, U.ay).setScale(56 / 144).setVisible(true)
+      .setPosition(e.x, e.y + (e.def.aereo ? Math.sin(G.t * 4 + e.dist * 0.03) * 1.2 : 0)).setDepth((e.def.aereo ? 2.15 : 1.98) + e.y * 1e-5);
+    if (e.congelado > 0) o.setTint(0x8fd4ff); else if (e.lento > 0) o.setTint(0xc4e6ff); else o.clearTint();
+  }
+  function base3D() {
+    if (!T3D.ok.base) return;
+    const fin = PUNTOS[PUNTOS.length - 1], c = baseCentral();
+    if (!T3D.base) T3D.base = escena.add.image(0, 0, 't3d_base').setOrigin(0.5, T3D.uni.base.ay).setDepth(1.99);   // sobre los enemigos: entran por la puerta
+    T3D.base.setFrame(c ? 1 : 0).setScale((c ? 0.92 : 1) * 56 / 144).setPosition(c ? fin.x : W - 19, fin.y);
   }
   function sprite3D(t, etapa, alfa) {
     const F = T3D.tipos[t.tipo], o = T3D.l[T3D.n] || (T3D.l[T3D.n] = escena.add.image(0, 0, 't3d_' + t.tipo).setOrigin(0.5, 0.561).setScale(T3D.esc * 56 / 144)); T3D.n++;
@@ -2213,6 +2238,7 @@
       }
     }
 
+    if (T3D.on && T3D.ok.base) return;   // la base es un modelo 3D (base3D)
     // Base al centro: búnker redondo sobre el final del camino
     if (baseCentral()) {
       const cx = fin.x, cy = fin.y, R = RADIO_BASE;
@@ -2901,6 +2927,11 @@
       poli(g, hx, hy, a, caja(1.2, -2.4, 2.2, 4.8), 0xff3b3b, 1);                    // visor
     }
 
+    estadoEnemigo(g, e, 0);
+  }
+  // Congelado, aturdido y barra de vida (alt: cuánto sube la barra cuando el enemigo es un modelo 3D)
+  function estadoEnemigo(g, e, alt) {
+    const x = e.x, y = e.y, blind = e.tipo === 'blindado', jefe = !!e.def.jefe;
     const grande = e.tipo === 'nodriza', medio = e.tipo === 'calefactor' || e.tipo === 'saboteador';
     const rr = jefe ? 24 : grande ? 19 : blind || medio ? 14 : e.tipo === 'corredor' ? 12 : 10;
     if (e.congelado > 0) {
@@ -2918,7 +2949,7 @@
       }
     }
     if (e.vida < e.vidaMax) {
-      const k = Math.max(0, e.vida / e.vidaMax), w = jefe ? 40 : grande ? 30 : blind || medio ? 24 : 18, by = y - (jefe ? 27 : grande ? 22 : blind || medio ? 19 : 15);
+      const k = Math.max(0, e.vida / e.vidaMax), w = jefe ? 40 : grande ? 30 : blind || medio ? 24 : 18, by = y - alt - (jefe ? 27 : grande ? 22 : blind || medio ? 19 : 15);
       g.fillStyle(0x1b1b1b, 0.8).fillRect(x - w / 2 - 1, by - 1, w + 2, 5);
       g.fillStyle(k > 0.5 ? 0x3ddc6a : k > 0.25 ? 0xffb020 : 0xff4a3a, 1).fillRect(x - w / 2, by, w * k, 3);
     }
@@ -3005,7 +3036,7 @@
     const fin = PUNTOS[PUNTOS.length - 1], cen = baseCentral();
     const formaBase = m => { x1.beginPath(); if (cen) x1.arc(fin.x, fin.y, RADIO_BASE + m, 0, Math.PI * 2); else x1.rect(W - 36 - m, fin.y - 32 - m, 40 + 2 * m, 64 + 2 * m); x1.fill(); };
     x1.fillStyle = 'rgba(0,0,0,0.06)'; for (let k = 1; k <= 6; k++) formaBase(k * 2);
-    x1.globalCompositeOperation = 'destination-out'; x1.fillStyle = '#000'; formaBase(0);
+    if (!(T3D.on && T3D.ok.base)) { x1.globalCompositeOperation = 'destination-out'; x1.fillStyle = '#000'; formaBase(0); }
     if (sc.textures.exists('vfx_relieve')) {
       const tx = sc.textures.get('vfx_relieve'), cx = tx.getContext();
       cx.globalCompositeOperation = 'source-over'; cx.clearRect(0, 0, W, H); cx.drawImage(c1, 0, 0); tx.refresh();
@@ -3178,7 +3209,7 @@
       fogonazos: [], quemas: [], restos: [], caidas: [], pendientes: [], amb: [], tHumo: 0 };
     relieveCrear(sc);
     vfx.pool = poolSombras(sc, 1.89); vfx.poolDecor = poolSombras(sc, 1.87); vfx.agua = sc.add.graphics().setDepth(0.2);
-    envolverPincel(gDin);
+    envolverPincel(gDin); if (T3D.gb) envolverPincel(T3D.gb);
     vfxPulsoCrear();
     vfxCalidad(VFX_BAJO);
   }
@@ -3572,6 +3603,7 @@
   }
   function dibujarBaseViva(g) {
     const b = centroBase(), k = G.vidas / Math.max(1, D.inicio.vidas), t = G.t;
+    if (T3D.ok.base) b.y -= 8;   // sobre el techo del modelo
     // Balizas: verde con vida alta, ámbar a media, roja al final
     const cb = k > 0.6 ? 0x3ddc6a : k > 0.3 ? 0xffb020 : 0xff3b3b, parp = 0.45 + 0.55 * Math.max(0, Math.sin(t * (k > 0.3 ? 3 : 7)));
     const luces = baseCentral() ? [[-b.r * 0.7, -b.r * 0.7], [b.r * 0.7, b.r * 0.7]] : [[-8, -27], [-8, 27]];
@@ -3606,15 +3638,16 @@
   }
 
   function dibujar() {
-    const g = gDin;
+    let g = gDin;
     g.clear();
+    if (T3D.gb) { T3D.gb.clear(); g = T3D.gb; T3D.le.forEach(o => o.setVisible(false)); T3D.ne = 0; base3D(); }
     if (T3D.listo) for (const f of G.efectos) {   // trazas y rayos parten de la boca del modelo
       if (f._b || (f.k !== 'traza' && f.k !== 'rayo' && f.k !== 'chispa')) continue;
       const o = origen3D(f.x1, f.y1); f._b = 1; f.x0 = f.x1; f.y0 = f.y1; f.x1 = o.x; f.y1 = o.y;
     }
     if (T3D.g) { T3D.g.clear(); for (let i = 0; i < T3D.l.length; i++) T3D.l[i].setVisible(false); T3D.n = 0; }
     if (VFX) vfxCuadro();
-    if (G.fase !== 'menu') dibujarBaseViva(g);
+    if (G.fase !== 'menu') dibujarBaseViva(T3D.ok.base ? gDin : g);
     { const f = mapaId + ':' + G.torres.length + ':' + G.torres.reduce((a, t) => a + t.x * 3 + t.y * 7, 0); if (f !== firmaDecor) { firmaDecor = f; dibujarDecor(); } }
 
     // Zonas de frío activas
@@ -3693,25 +3726,30 @@
       g.lineStyle(2, 0xffffff, 1).strokeRoundedRect(t.x - 18, t.y - 18, 36, 36, 7);
     }
 
+    const gB = g; g = gDin;   // desde aquí se dibuja encima de los enemigos 3D; las marcas de suelo siguen debajo
     for (const e of G.enemigos) {
+      const e3 = enemigo3Dlisto(e);
       // v0.30: enemigos más grandes (solo el dibujo; el tamaño de impacto no cambia) y con marca de color por tipo
       const esc = ESC_ENEMIGO[e.tipo] || 1.3, rBase = RADIO_MARCA[e.tipo] || 10;
       if (!e.oculto) {
         const col = COLOR_TIPO[e.tipo] || 0xff5a4a, rm = rBase * esc;
-        g.fillStyle(col, e.def.aereo ? 0.10 : 0.16).fillEllipse(e.x, e.y + 1, rm * 2.1, rm * 1.7);
-        g.lineStyle(1.6, col, e.def.aereo ? 0.45 : 0.7).strokeEllipse(e.x, e.y + 1, rm * 2.1, rm * 1.7);
+        gB.fillStyle(col, e.def.aereo ? 0.10 : 0.16).fillEllipse(e.x, e.y + 1, rm * 2.1, rm * 1.7);
+        gB.lineStyle(1.6, col, e.def.aereo ? 0.45 : 0.7).strokeEllipse(e.x, e.y + 1, rm * 2.1, rm * 1.7);
       }
       g.save(); g.translateCanvas(e.x, e.y); g.scaleCanvas(esc, esc); g.translateCanvas(-e.x, -e.y);
+      if (e3) { enemigo3D(e); estadoEnemigo(g, e, T3D.uni[e.tipo].alt); } else {
       if (VFX && vfx) { if (vfx.factor >= 1 && !e.oculto && G.enemigos.length <= 70) bordeLuz(g, e); kSombra = 0; }
       dibujarEnemigo(g, e);
       kSombra = VFX ? 0.4 : 1;
+      }
       g.restore();
       if (e.elite && !e.oculto) {
         const r = (e.def.jefe ? 20 : e.tipo === 'blindado' || e.tipo === 'nodriza' ? 13 : 10) * esc + 1.5 * Math.sin(G.t * 6 + e.dist * 0.05);
-        g.lineStyle(3.5, 0x2a1a05, 0.5).strokeCircle(e.x, e.y, r);
-        g.lineStyle(2, 0xffd23f, 0.95).strokeCircle(e.x, e.y, r);
+        const ga = e3 ? gB : g;
+        ga.lineStyle(3.5, 0x2a1a05, 0.5).strokeCircle(e.x, e.y, r);
+        ga.lineStyle(2, 0xffd23f, 0.95).strokeCircle(e.x, e.y, r);
         // Corona dorada sobre el élite
-        const cy = e.y - r - 4;
+        const cy = e.y - r - 4 - (e3 ? T3D.uni[e.tipo].alt * esc : 0);
         g.fillStyle(0xffd23f, 1).fillPoints([{ x: e.x - 5, y: cy + 3 }, { x: e.x - 5, y: cy - 2 }, { x: e.x - 2.5, y: cy + 0.5 }, { x: e.x, y: cy - 3.5 }, { x: e.x + 2.5, y: cy + 0.5 }, { x: e.x + 5, y: cy - 2 }, { x: e.x + 5, y: cy + 3 }], true);
         g.lineStyle(1, 0x5a3a00, 1).strokePoints([{ x: e.x - 5, y: cy + 3 }, { x: e.x - 5, y: cy - 2 }, { x: e.x - 2.5, y: cy + 0.5 }, { x: e.x, y: cy - 3.5 }, { x: e.x + 2.5, y: cy + 0.5 }, { x: e.x + 5, y: cy - 2 }, { x: e.x + 5, y: cy + 3 }], true);
       }
@@ -3883,7 +3921,9 @@
       gDin = this.add.graphics().setDepth(2);
       if (T3D.on) {
         T3D.g = this.add.graphics().setDepth(2.2);
-        cargar3D(Object.keys(T3D.tipos).filter(k => !T3D.tipos[k].combo));
+        T3D.gb = this.add.graphics().setDepth(1.975);   // marcas de suelo, bajo los enemigos
+        cargar3D(['base', 'soldado', 'corredor', 'blindado', ...Object.keys(T3D.tipos).filter(k => !T3D.tipos[k].combo)]);
+        this.load.once('complete', () => cargar3D(Object.keys(T3D.uni)));   // el resto de los enemigos, de fondo
       }
       if (VFX) vfxCrear(this);
       txtPrev = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '10px', fontStyle: 'bold', color: '#ffd23f', stroke: '#2a1a05', strokeThickness: 3 })
@@ -4026,6 +4066,12 @@
     flecha: '<svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="#9cc9f2" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg>',
     candado: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="#4a6080" stroke-width="1.6"><rect x="5" y="9" width="10" height="8" rx="1.5"/><path d="M7 9V6.5a3 3 0 016 0V9"/></svg>'
   };
+  if (T3D.on) {   // en 3D, los íconos son recortes de los mismos modelos (t3d/iconos.webp, 88 px cada uno)
+    ['ametralladora', 'crio', 'plasma', 'misiles', 'minas', 'laser', 'rayo', 'rotativo', 'glacial', 'domo', 'reactor', 'nucleo', 'artilleria', 'tesla', 'prismatico', 'minero', 'criobomba'].forEach((k, i) => {
+      ICONO[k] = '<svg viewBox="' + i * 88 + ' 0 88 88" width="22" height="22"><image href="t3d/iconos.webp" width="1496" height="88"/></svg>';
+    });
+    const st = document.createElement('style'); st.textContent = '#torres .torre > svg[viewBox$="88 88"] { width: 30px; height: 30px; margin: -4px 0; }'; document.head.appendChild(st);
+  }
 
   // Barra de torres: la fila normal termina en ★, que cambia a la fila de torres combo (y ← vuelve)
   let filaCombo = false;
