@@ -394,9 +394,26 @@
     plasma: { ang: 32, boca: e => [17.5 * (1 + e * 0.05), 6.4 + 4.4 * (1 + e * 0.05)] },
     misiles: { ang: 32, boca: e => [5.5, 18] },
     laser: { ang: 32, boca: e => [21 * (1 + e * 0.05), 6.4 + 4.6 * (1 + e * 0.05)] },
-    crio: { ang: 1, boca: () => [0, 12] }, minas: { ang: 1, boca: () => [0, 11] }, rayo: { ang: 1, boca: e => [0, 18 + 2 * e] }
-  } };
-  const es3D = t => T3D.listo && !!T3D.tipos[t.tipo];
+    crio: { ang: 1, boca: () => [0, 12] }, minas: { ang: 1, boca: () => [0, 11] }, rayo: { ang: 1, boca: e => [0, 18 + 2 * e] },
+    // Fusionadas (v0.40): la etapa es el nivel de fusión; su hoja se descarga recién cuando hace falta
+    rotativo: { ang: 32, combo: 1, boca: () => [22.1, 11.6] }, glacial: { ang: 32, combo: 1, boca: () => [18.5, 11.2] }, domo: { ang: 32, combo: 1, boca: () => [8.4, 17.2] },
+    reactor: { ang: 32, combo: 1, boca: () => [19.5, 12] }, artilleria: { ang: 32, combo: 1, boca: () => [5.3, 19.6] }, criobomba: { ang: 32, combo: 1, boca: () => [5.5, 20] },
+    nucleo: { ang: 1, combo: 1, boca: () => [0, 14] }, tesla: { ang: 1, combo: 1, boca: e => [0, 21.6 + 1.6 * e] }, prismatico: { ang: 1, combo: 1, centro: 1, boca: e => [0, 16 + e] }, minero: { ang: 1, combo: 1, boca: () => [0, 15] }
+  }, ok: {}, pedido: {} };
+  function cargar3D(ks) {   // pide las hojas que falten; mientras llegan, la torre se ve en 2D
+    ks = ks.filter(k => !T3D.pedido[k]); if (!ks.length) return;
+    for (const k of ks) {
+      T3D.pedido[k] = 1; const id = 't3d_' + k;
+      escena.load.once('filecomplete-spritesheet-' + id, () => { T3D.ok[k] = true; T3D.listo = true; });
+      escena.load.spritesheet(id, 't3d/' + k + '.webp', { frameWidth: 144, frameHeight: 144 });
+    }
+    escena.load.start();
+  }
+  const es3D = t => {
+    if (!T3D.on || !T3D.tipos[t.tipo]) return false;
+    if (!T3D.pedido[t.tipo] && escena) cargar3D([t.tipo]);
+    return !!T3D.ok[t.tipo];
+  };
   function etapaDe(t) { const p = Math.min(1, (t.nivel || 0) / (maxMejoras(t.tipo) || 1)); return p >= 1 ? 3 : p >= 0.6 ? 2 : p >= 0.3 ? 1 : 0; }
   // Punto del mapa donde se ve la boca del cañón (cámara inclinada 35°: el suelo se acorta 0,82 y la altura sube 0,57)
   function boca3D(t, z, ang) {
@@ -407,10 +424,11 @@
   function salidaHaz(t, h) {
     const an = h.ang != null ? h.ang : t.ang;
     if (!es3D(t)) return { x: t.x + Math.cos(an) * 16, y: t.y + Math.sin(an) * 16 };
+    if (T3D.tipos[t.tipo].centro) return boca3D(t);
     return Math.abs(Math.atan2(Math.sin(an - t.ang), Math.cos(an - t.ang))) < 0.2 ? boca3D(t) : { x: t.x, y: t.y - 11 };
   }
   function origen3D(x, y) {   // si un disparo parte del centro de una torre 3D, lo corre a su boca
-    if (T3D.listo) for (const t of G.torres) if (Math.abs(t.x - x) < 3 && Math.abs(t.y - y) < 3 && T3D.tipos[t.tipo]) return boca3D(t);
+    if (T3D.listo) for (const t of G.torres) if (Math.abs(t.x - x) < 3 && Math.abs(t.y - y) < 3 && es3D(t)) return boca3D(t);
     return { x, y };
   }
   function sprite3D(t, etapa, alfa) {
@@ -424,6 +442,15 @@
     } else if (t.tipo === 'plasma') g.fillStyle(hace < 0.12 ? 0xffffff : 0xd2b6ff, hace < 0.12 ? 0.95 : 0.25 + 0.3 * late).fillCircle(b.x, b.y, hace < 0.12 ? 5 : 2.6);
     else if (t.tipo === 'misiles' && hace < 0.15) { const a = t.ang, x = t.x - Math.cos(a) * 9, y = t.y - 8 - Math.sin(a) * 7; poli(g, x, y, a, [[0, -4], [-9, 0], [0, 4]], 0xffc24a, 0.9); }
     else if (t.tipo === 'laser' && t.haz && t.activa) { g.fillStyle(0xff6b5a, 0.6).fillCircle(b.x, b.y, 4.6); g.fillStyle(0xffffff, 1).fillCircle(b.x, b.y, 2.4); g.fillStyle(0xffffff, 0.5 + 0.3 * late).fillCircle(t.x - Math.cos(t.ang) * 1.5, t.y - 10.5 - Math.sin(t.ang), 1.8); }
+    else if (t.tipo === 'rotativo' && hace < 0.1) { const k = 0.7 + 0.5 * Math.random(); poli(g, b.x, b.y, t.ang, [[0, -4 * k], [13 * k, 0], [0, 4 * k]], 0xfff3a0, 1); poli(g, b.x, b.y, t.ang, [[0, -2], [7 * k, 0], [0, 2]], 0xffffff, 1); }
+    else if (t.tipo === 'glacial') g.fillStyle(hace < 0.15 ? 0xffffff : 0xbfeeff, hace < 0.15 ? 0.95 : 0.2 + 0.3 * late).fillCircle(b.x, b.y, hace < 0.15 ? 5.5 : 2.8);
+    else if ((t.tipo === 'domo' || t.tipo === 'artilleria' || t.tipo === 'criobomba') && hace < 0.15) { const a = t.ang; poli(g, t.x - Math.cos(a) * 10, t.y - 9 - Math.sin(a) * 8, a, [[0, -6], [-12, 0], [0, 6]], t.tipo === 'criobomba' ? 0xbfeeff : 0xffc24a, 0.9); }
+    else if (t.tipo === 'reactor') {
+      g.fillStyle(0xffc0ec, (0.2 + 0.35 * late) * alfa).fillCircle(t.x, t.y - 8.5, 3 + late * 1.5);
+      if (t.haz && t.activa) { g.fillStyle(0xff6b5a, 0.6).fillCircle(b.x, b.y, 5.5); g.fillStyle(0xffffff, 1).fillCircle(b.x, b.y, 2.8); }
+    } else if (t.tipo === 'nucleo') g.fillStyle(0xffffff, (0.12 + 0.25 * late) * alfa).fillCircle(t.x - 1.5, t.y - 10, 3 + late);
+    else if (t.tipo === 'prismatico' && t.haz && t.activa) { g.fillStyle(0xff6b5a, 0.45).fillCircle(b.x, b.y, 7); g.fillStyle(0xffffff, 0.95).fillCircle(b.x, b.y, 3 + late); }
+    else if (t.tipo === 'tesla' && (hace < 0.15 || (t.activa && late > 0.5))) for (let k = 0; k < 5; k++) { const an = G.t * 11 + k * 1.257, r = 15; g.lineStyle(1.4, 0xfff07a, 0.9 * alfa).lineBetween(b.x, b.y, b.x + Math.cos(an) * r * 0.5, b.y + Math.sin(an + 0.3) * r * 0.42).lineBetween(b.x + Math.cos(an) * r * 0.5, b.y + Math.sin(an + 0.3) * r * 0.42, b.x + Math.cos(an) * r, b.y + Math.sin(an) * r * 0.82); }
     else if (t.tipo === 'rayo' && (hace < 0.15 || (t.activa && late > 0.7))) for (let k = 0; k < 4; k++) { const an = G.t * 13 + k * 1.57; g.lineStyle(1.3, 0xfff07a, 0.9 * alfa).lineBetween(b.x, b.y, b.x + Math.cos(an) * 10, b.y + Math.sin(an) * 8); }
   }
   // Efectos visuales (bloque VFX): activos para todos desde v0.28. ?vfx=no los apaga (para comparar o si algo falla).
@@ -2493,6 +2520,24 @@
   function dibujarTorre(g, t, alfa) {
     const dn = G.t - (t.tNace == null ? -9 : t.tNace);
     if (dn >= 0 && dn < 0.5 && alfa >= 1) { const q = dn / 0.5; g.lineStyle(2.5 * (1 - q), 0xffffff, 0.9 * (1 - q)).strokeCircle(t.x, t.y, 14 + 16 * q); }
+    if (D.torres[t.tipo].combo && es3D(t)) {
+      // Fusionada en 3D: aura en el suelo, chispas que orbitan por detrás y por delante, y estrellas al frente de la base
+      const late = (Math.sin(G.t * 3 + t.x) + 1) / 2, x = t.x, y = t.y, h = T3D.g;
+      g.fillStyle(0xff3fc0, (0.05 + 0.07 * late) * alfa).fillEllipse(x, y + 1, 54 + 3 * late, 45 + 2 * late);
+      g.lineStyle(1.1, 0xff7ad9, (0.25 + 0.35 * late) * alfa).strokeEllipse(x, y + 1, 54 + 3 * late, 45 + 2 * late);
+      sprite3D(t, etapaDe(t), alfa);
+      for (let i = 0; i < 2; i++) {
+        const an = G.t * 2.2 + i * Math.PI + x * 0.01, q = Math.sin(an) > 0 ? h : g, ox = x + Math.cos(an) * 28, oy = y + 1 + Math.sin(an) * 23;
+        q.fillStyle(0xff7ad9, 0.35 * alfa).fillCircle(ox, oy, 3.2); q.fillStyle(0xffe0f5, 0.95 * alfa).fillCircle(ox, oy, 1.4);
+      }
+      const nf = (t.niv && t.niv.nivelFusion) || 0;
+      for (let i = 0; i < nf; i++) {
+        const sx = x - (nf - 1) * 4.5 + i * 9, sy = y + 16;
+        const pts = Array.from({ length: 10 }, (_, k) => { const an = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 1.8 : 4.2; return { x: sx + Math.cos(an) * r, y: sy + Math.sin(an) * r }; });
+        h.fillStyle(0xffd23f, alfa).fillPoints(pts, true); h.lineStyle(0.9, 0x5a3a00, alfa).strokePoints(pts, true);
+      }
+      return;
+    }
     if (D.torres[t.tipo].combo) {
       // Torre combo: se dibuja al mismo tamaño que las demás (30 px) y se distingue por un aura magenta que late
       const late = (Math.sin(G.t * 3 + t.x) + 1) / 2;
@@ -3838,9 +3883,7 @@
       gDin = this.add.graphics().setDepth(2);
       if (T3D.on) {
         T3D.g = this.add.graphics().setDepth(2.2);
-        for (const k in T3D.tipos) this.load.spritesheet('t3d_' + k, 't3d/' + k + '.webp', { frameWidth: 144, frameHeight: 144 });
-        this.load.once('complete', () => { T3D.listo = Object.keys(T3D.tipos).every(k => this.textures.exists('t3d_' + k)); });
-        this.load.start();
+        cargar3D(Object.keys(T3D.tipos).filter(k => !T3D.tipos[k].combo));
       }
       if (VFX) vfxCrear(this);
       txtPrev = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '10px', fontStyle: 'bold', color: '#ffd23f', stroke: '#2a1a05', strokeThickness: 3 })
