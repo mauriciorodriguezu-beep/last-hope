@@ -386,17 +386,45 @@
   // MODO PRUEBA (?prueba en la dirección): todo abierto, créditos iniciales, vida y premio ajustables,
   // y nada se guarda (ni progreso, ni estadísticas, ni partida en curso).
   const PRUEBA = /[?&]prueba/.test(location.search);
-  // Prueba 3D (?3d): la ametralladora se muestra con fotos de un modelo 3D (t3d/ametralladora.webp: 4 etapas × 32 ángulos,
-  // cuadros de 144 px que cubren 56 px de mapa; el centro del suelo queda en 0,5 / 0,561). Sin ?3d no se descarga nada.
-  const T3D = { on: /[?&]3d\b/.test(location.search), listo: false, l: [], n: 0, g: null };
+  // Torres 3D (?3d): cada torre básica se muestra con fotos de un modelo 3D (t3d/<tipo>.webp, cuadros de 144 px que cubren
+  // 56 px de mapa; el centro del suelo queda en 0,5 / 0,561). Las que apuntan tienen 4 etapas × 32 ángulos; las demás,
+  // una foto por etapa. boca: [distancia, altura] de la salida del disparo en el modelo. Sin ?3d no se descarga nada.
+  const T3D = { on: /[?&]3d\b/.test(location.search), listo: false, l: [], n: 0, g: null, esc: 1.1, tipos: {
+    ametralladora: { ang: 32, boca: e => [21.5 * (1 + e * 0.05), 6.4 + 4.3 * (1 + e * 0.05)] },
+    plasma: { ang: 32, boca: e => [17.5 * (1 + e * 0.05), 6.4 + 4.4 * (1 + e * 0.05)] },
+    misiles: { ang: 32, boca: e => [5.5, 18] },
+    laser: { ang: 32, boca: e => [21 * (1 + e * 0.05), 6.4 + 4.6 * (1 + e * 0.05)] },
+    crio: { ang: 1, boca: () => [0, 12] }, minas: { ang: 1, boca: () => [0, 11] }, rayo: { ang: 1, boca: e => [0, 18 + 2 * e] }
+  } };
+  const es3D = t => T3D.listo && !!T3D.tipos[t.tipo];
+  function etapaDe(t) { const p = Math.min(1, (t.nivel || 0) / (maxMejoras(t.tipo) || 1)); return p >= 1 ? 3 : p >= 0.6 ? 2 : p >= 0.3 ? 1 : 0; }
+  // Punto del mapa donde se ve la boca del cañón (cámara inclinada 35°: el suelo se acorta 0,82 y la altura sube 0,57)
+  function boca3D(t, z, ang) {
+    const a = ang == null ? (t.ang || 0) : ang, [r, y] = T3D.tipos[t.tipo].boca(etapaDe(t)), th = Math.atan2(Math.sin(a) / 0.819, Math.cos(a)), cs = Math.cos(th), sn = Math.sin(th);
+    return { x: t.x + T3D.esc * (r * cs - (z || 0) * sn), y: t.y + T3D.esc * (0.819 * (r * sn + (z || 0) * cs) - 0.574 * y) };
+  }
+  // Salida de un haz láser: en 2D, a 16 px del centro; en 3D, la boca del modelo (o el cristal, si el haz va a otro lado)
+  function salidaHaz(t, h) {
+    const an = h.ang != null ? h.ang : t.ang;
+    if (!es3D(t)) return { x: t.x + Math.cos(an) * 16, y: t.y + Math.sin(an) * 16 };
+    return Math.abs(Math.atan2(Math.sin(an - t.ang), Math.cos(an - t.ang))) < 0.2 ? boca3D(t) : { x: t.x, y: t.y - 11 };
+  }
+  function origen3D(x, y) {   // si un disparo parte del centro de una torre 3D, lo corre a su boca
+    if (T3D.listo) for (const t of G.torres) if (Math.abs(t.x - x) < 3 && Math.abs(t.y - y) < 3 && T3D.tipos[t.tipo]) return boca3D(t);
+    return { x, y };
+  }
   function sprite3D(t, etapa, alfa) {
-    const o = T3D.l[T3D.n] || (T3D.l[T3D.n] = escena.add.image(0, 0, 't3d_ametralladora').setOrigin(0.5, 0.561).setScale(1.1 * 56 / 144)); T3D.n++;
-    const i = ((Math.round((t.ang || 0) / (Math.PI * 2) * 32) % 32) + 32) % 32;
-    o.setVisible(true).setFrame(etapa * 32 + i).setPosition(t.x, t.y).setAlpha(alfa).setDepth(2.05 + t.y * 1e-4);
-    if (t.tFuego != null && G.t - t.tFuego < 0.06) {   // fogonazo en la boca de cada cañón
-      const a = t.ang, e = 1.1 * (1 + etapa * 0.05), cs = Math.cos(a), sn = Math.sin(a), zs = [[0], [0], [-2.7, 2.7], [-3.9, 0, 3.9]][etapa];
-      for (const z of zs) poli(T3D.g, t.x + cs * 21.5 * e - sn * z * e, t.y + sn * 20 * e + cs * z * e * 0.82 - 6.8, a, [[0, -3], [9, 0], [0, 3]], 0xfff3a0, 1);
-    }
+    const F = T3D.tipos[t.tipo], o = T3D.l[T3D.n] || (T3D.l[T3D.n] = escena.add.image(0, 0, 't3d_' + t.tipo).setOrigin(0.5, 0.561).setScale(T3D.esc * 56 / 144)); T3D.n++;
+    const i = F.ang > 1 ? ((Math.round((t.ang || 0) / (Math.PI * 2) * F.ang) % F.ang) + F.ang) % F.ang : 0;
+    o.setTexture('t3d_' + t.tipo, etapa * F.ang + i).setOrigin(0.5, 0.561).setVisible(true).setPosition(t.x, t.y).setAlpha(alfa).setDepth(2.05 + t.y * 1e-4);
+    const g = T3D.g, hace = t.tFuego != null ? G.t - t.tFuego : 9, b = boca3D(t), late = (Math.sin(G.t * 5 + t.x) + 1) / 2;
+    if (t.tipo === 'ametralladora' && hace < 0.06) {
+      const e = 1 + etapa * 0.05;
+      for (const z of [[0], [0], [-2.7, 2.7], [-3.9, 0, 3.9]][etapa]) { const q = boca3D(t, z * e); poli(g, q.x, q.y, t.ang, [[0, -3], [9, 0], [0, 3]], 0xfff3a0, 1); }
+    } else if (t.tipo === 'plasma') g.fillStyle(hace < 0.12 ? 0xffffff : 0xd2b6ff, hace < 0.12 ? 0.95 : 0.25 + 0.3 * late).fillCircle(b.x, b.y, hace < 0.12 ? 5 : 2.6);
+    else if (t.tipo === 'misiles' && hace < 0.15) { const a = t.ang, x = t.x - Math.cos(a) * 9, y = t.y - 8 - Math.sin(a) * 7; poli(g, x, y, a, [[0, -4], [-9, 0], [0, 4]], 0xffc24a, 0.9); }
+    else if (t.tipo === 'laser' && t.haz && t.activa) { g.fillStyle(0xff6b5a, 0.6).fillCircle(b.x, b.y, 4.6); g.fillStyle(0xffffff, 1).fillCircle(b.x, b.y, 2.4); g.fillStyle(0xffffff, 0.5 + 0.3 * late).fillCircle(t.x - Math.cos(t.ang) * 1.5, t.y - 10.5 - Math.sin(t.ang), 1.8); }
+    else if (t.tipo === 'rayo' && (hace < 0.15 || (t.activa && late > 0.7))) for (let k = 0; k < 4; k++) { const an = G.t * 13 + k * 1.57; g.lineStyle(1.3, 0xfff07a, 0.9 * alfa).lineBetween(b.x, b.y, b.x + Math.cos(an) * 10, b.y + Math.sin(an) * 8); }
   }
   // Efectos visuales (bloque VFX): activos para todos desde v0.28. ?vfx=no los apaga (para comparar o si algo falla).
   // Calidad: "alto" (todo) o "bajo" (sin brillo, viñeta ni color, y menos partículas); se elige en el menú y se
@@ -2502,8 +2530,11 @@
       else { const h = r; g.fillStyle(col, a2).fillRoundedRect(x + dx - h, y + dy - h, h * 2, h * 2, 5); if (borde != null) g.lineStyle(gr, borde, a2).strokeRoundedRect(x + dx - h, y + dy - h, h * 2, h * 2, 5); }
     };
     const rL = B.lados ? R * B.esc : B.circulo ? R * 0.98 : R;
-    const tres = T3D.listo && t.tipo === 'ametralladora';
-    if (tres) { sprite3D(t, etapa, alfa); g = T3D.g; } else {
+    const tres = es3D(t), gSuelo = g;
+    if (tres) {
+      if (t.tipo === 'crio' && t.activa) { const k = (Math.sin(G.t * 6) + 1) / 2; g.lineStyle(2, 0xbfeeff, 0.35 + 0.4 * k).strokeEllipse(x, y + 1, 42 + k * 5, 35 + k * 4); }
+      sprite3D(t, etapa, alfa); g = T3D.g;
+    } else {
     losa(rL, 2, 3, COL.sombra, 0.25 * alfa);
     losa(rL, 0, 0, B.color, alfa, COL.losaBorde, 1.5);
     losa(rL - 3.5, 0, 0, B.luz, 0.55 * alfa, null, 0);
@@ -2651,8 +2682,15 @@
     // Berserk: marco rojo que late, medidor de carga alrededor y destello al disparar
     if (t.berserk) {
       const k = (Math.sin(G.t * 5) + 1) / 2, c = Math.min(1, t.bCarga || 0), hace = G.t - (t.tBerserk == null ? -9 : t.tBerserk);
-      g.lineStyle(1.6, 0xff4a2a, (0.45 + 0.45 * k) * alfa).strokeRoundedRect(x - 16.5, y - 16.5, 33, 33, 6);
-      if (c > 0) {
+      if (tres) {   // en 3D, un aro en el suelo que rodea la base y no tapa el modelo
+        gSuelo.fillStyle(0xff4a2a, (0.16 + 0.12 * k) * alfa).fillEllipse(x, y + 1, 58, 48);
+        gSuelo.lineStyle(2, 0xff4a2a, (0.5 + 0.45 * k) * alfa).strokeEllipse(x, y + 1, 56, 46);
+        if (c > 0) {
+          gSuelo.lineStyle(3, c >= 1 ? 0xffffff : 0xffa04a, alfa); let ax = x, ay = y - 22;
+          for (let i = 1; i <= 32 * c; i++) { const an = -Math.PI / 2 + i / 32 * Math.PI * 2, bx = x + Math.cos(an) * 28, by = y + 1 + Math.sin(an) * 23; gSuelo.lineBetween(ax, ay, bx, by); ax = bx; ay = by; }
+        }
+      } else g.lineStyle(1.6, 0xff4a2a, (0.45 + 0.45 * k) * alfa).strokeRoundedRect(x - 16.5, y - 16.5, 33, 33, 6);
+      if (c > 0 && !tres) {
         g.lineStyle(2.4, c >= 1 ? 0xffffff : 0xff7a3a, alfa);
         g.beginPath(); g.arc(x, y, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * c); g.strokePath();
       }
@@ -3141,7 +3179,7 @@
       for (const t of G.torres) {
         if (!t.haz || !t.activa) continue;
         for (const h of [t.haz, ...(t.hacesExtra || [])]) {
-          const an = h.ang != null ? h.ang : t.ang, ox = t.x + Math.cos(an) * 16, oy = t.y + Math.sin(an) * 16, L = Math.hypot(h.x2 - ox, h.y2 - oy), k = Math.max(1, Math.round(L / 22));
+          const { x: ox, y: oy } = salidaHaz(t, h), L = Math.hypot(h.x2 - ox, h.y2 - oy), k = Math.max(1, Math.round(L / 22));
           for (let i = 0; i <= k; i++) luz(ox + (h.x2 - ox) * i / k, oy + (h.y2 - oy) * i / k, 30, 0.55);
         }
       }
@@ -3385,19 +3423,20 @@
         if (f.r > 30) em.fuego.explode(vfxN(5), f.x, f.y);
       } else if (f.k === 'hielo') em.hielo.explode(vfxN(f.r > 60 ? 14 : 8), f.x, f.y);
       else if (f.k === 'polvo') em.polvo.explode(vfxN(4), f.x, f.y);
-      else if (f.k === 'chispa') { em.chispa.explode(vfxN(3), f.x2, f.y2); vfxDisparo(f.x1, f.y1); }
+      else if (f.k === 'chispa') { em.chispa.explode(vfxN(3), f.x2, f.y2); vfxDisparo(f.x0 != null ? f.x0 : f.x1, f.y0 != null ? f.y0 : f.y1); }
       else if (f.k === 'rayo') em.chispa.explode(vfxN(4), f.x2, f.y2);
       else if (f.k === 'traza') {
         if (Math.random() < 0.45 * v.factor) em.chispa.explode(1, f.x2, f.y2);
         v.fogonazos.push({ x: f.x1, y: f.y1, t0: G.t, r: 4 });
-        vfxDisparo(f.x1, f.y1);
+        vfxDisparo(f.x0 != null ? f.x0 : f.x1, f.y0 != null ? f.y0 : f.y1);
       }
       else if (f.k === 'estallido' && f.color === 0xb98bff && f.r > 12) vfxQuema(f.x, f.y, 5, 0x1a1230);
     }
     for (const p of G.proyectiles) {
       if (p._v || p.espera > 0) continue;
       p._v = 1;
-      v.fogonazos.push({ x: p.x, y: p.y, t0: G.t, r: p.k === 'plasma' ? 7 : 5, c: p.k === 'plasma' ? 0xb98bff : 0xffc46b });
+      const o3 = origen3D(p.x, p.y);
+      v.fogonazos.push({ x: o3.x, y: o3.y, t0: G.t, r: p.k === 'plasma' ? 7 : 5, c: p.k === 'plasma' ? 0xb98bff : 0xffc46b });
       vfxDisparo(p.x, p.y);
     }
     // Estelas detrás de cada proyectil en vuelo (en calidad baja, un cuadro sí y otro no)
@@ -3431,18 +3470,18 @@
       const on = !(t.apagada > 0), parp = Math.sin(G.t * 3 + t.x * 0.37 + t.y * 0.11) > 0.55;
       L.fillStyle(on ? 0x6dff8a : 0xff4a4a, parp ? 0.75 : 0.2).fillCircle(t.x + 11, t.y - 11, 1.4);
       if ((t.tipo === 'rayo' || t.tipo === 'tesla') && on && Math.sin(G.t * 2.3 + t.x * 0.13) > 0.93) {
-        const a0 = G.t * 11 + t.y, r1 = 12, r2 = 19;
-        L.lineStyle(1.3, 0x9fd8ff, 0.85).lineBetween(t.x + Math.cos(a0) * r1, t.y + Math.sin(a0) * r1, t.x + Math.cos(a0 + 0.35) * r2, t.y + Math.sin(a0 + 0.35) * r2)
-          .lineBetween(t.x + Math.cos(a0 + 0.35) * r2, t.y + Math.sin(a0 + 0.35) * r2, t.x + Math.cos(a0 + 0.6) * (r2 - 3), t.y + Math.sin(a0 + 0.6) * (r2 - 3));
+        const a0 = G.t * 11 + t.y, tr = es3D(t), r1 = tr ? 5 : 12, r2 = tr ? 12 : 19, c0 = tr ? boca3D(t) : t;   // en 3D salen de la esfera
+        L.lineStyle(1.3, 0x9fd8ff, 0.85).lineBetween(c0.x + Math.cos(a0) * r1, c0.y + Math.sin(a0) * r1, c0.x + Math.cos(a0 + 0.35) * r2, c0.y + Math.sin(a0 + 0.35) * r2)
+          .lineBetween(c0.x + Math.cos(a0 + 0.35) * r2, c0.y + Math.sin(a0 + 0.35) * r2, c0.x + Math.cos(a0 + 0.6) * (r2 - 3), c0.y + Math.sin(a0 + 0.6) * (r2 - 3));
       }
-      if (t.tipo === 'laser' && t.haz && t.activa) { const an = t.ang || 0; L.fillStyle(0xff4d4d, 0.55 + 0.25 * Math.sin(G.t * 30)).fillCircle(t.x + Math.cos(an) * 16, t.y + Math.sin(an) * 16, 4); }
+      if (t.tipo === 'laser' && t.haz && t.activa) { const o = salidaHaz(t, { ang: t.ang || 0 }); L.fillStyle(0xff4d4d, 0.55 + 0.25 * Math.sin(G.t * 30)).fillCircle(o.x, o.y, 4); }
     }
 
     // Capa de luz (aditiva, con brillo): haces, proyectiles, descargas, explosiones, fogonazos y destellos de daño
     for (const t of G.torres) {
       if (!t.haz || !t.activa) continue;
       for (const h of [t.haz, ...(t.hacesExtra || [])]) {
-        const an = h.ang != null ? h.ang : t.ang, ox = t.x + Math.cos(an) * 16, oy = t.y + Math.sin(an) * 16;
+        const { x: ox, y: oy } = salidaHaz(t, h);
         L.lineStyle(Math.min(h.ancho * 0.8, 8), h.furia ? 0xff9a3a : 0xff3b3b, vfx.oscuro ? 0.12 : 0.2).lineBetween(ox, oy, h.x2, h.y2);
         L.fillStyle(0xff6a5a, 0.45).fillCircle(h.x2, h.y2, 5 + h.ancho * 0.5);
       }
@@ -3524,6 +3563,10 @@
   function dibujar() {
     const g = gDin;
     g.clear();
+    if (T3D.listo) for (const f of G.efectos) {   // trazas y rayos parten de la boca del modelo
+      if (f._b || (f.k !== 'traza' && f.k !== 'rayo' && f.k !== 'chispa')) continue;
+      const o = origen3D(f.x1, f.y1); f._b = 1; f.x0 = f.x1; f.y0 = f.y1; f.x1 = o.x; f.y1 = o.y;
+    }
     if (T3D.g) { T3D.g.clear(); for (let i = 0; i < T3D.l.length; i++) T3D.l[i].setVisible(false); T3D.n = 0; }
     if (VFX) vfxCuadro();
     if (G.fase !== 'menu') dibujarBaseViva(g);
@@ -3589,11 +3632,12 @@
     // Torres apagadas por un pulso EMP: velo gris y chispas azules
     for (const t of G.torres) {
       if (!(t.apagada > 0)) continue;
-      g.fillStyle(0x0a1020, 0.45).fillRoundedRect(t.x - 15, t.y - 15, 30, 30, 5);
-      g.lineStyle(1.5, 0x4aa8ff, 0.9);
+      const q = es3D(t) ? T3D.g : g;   // sobre el modelo 3D
+      q.fillStyle(0x0a1020, 0.45).fillRoundedRect(t.x - 15, t.y - 15, 30, 30, 5);
+      q.lineStyle(1.5, 0x4aa8ff, 0.9);
       for (let i = 0; i < 2; i++) {
         const a = G.t * 7 + i * Math.PI, r0 = 8, x0 = t.x + Math.cos(a) * r0, y0 = t.y + Math.sin(a) * r0;
-        g.lineBetween(x0, y0, x0 + 4, y0 - 3); g.lineBetween(x0 + 4, y0 - 3, x0 + 2, y0 + 3); g.lineBetween(x0 + 2, y0 + 3, x0 + 7, y0);
+        q.lineBetween(x0, y0, x0 + 4, y0 - 3); q.lineBetween(x0 + 4, y0 - 3, x0 + 2, y0 + 3); q.lineBetween(x0 + 2, y0 + 3, x0 + 7, y0);
       }
     }
     medidoresCombo(g);
@@ -3633,7 +3677,7 @@
       if (!t.haz || !t.activa) continue;
       const parpadeo = 0.85 + 0.15 * Math.sin(G.t * 40 + t.x);
       for (const h of [t.haz, ...(t.hacesExtra || [])]) {
-        const an = h.ang != null ? h.ang : t.ang, ox = t.x + Math.cos(an) * 16, oy = t.y + Math.sin(an) * 16;
+        const { x: ox, y: oy } = salidaHaz(t, h);
         g.lineStyle(Math.min(h.ancho * 1.1, 12), h.furia ? 0xff9a3a : 0xff3b3b, 0.16 * parpadeo).lineBetween(ox, oy, h.x2, h.y2);
         g.lineStyle(Math.max(2, h.ancho * 0.55), h.furia ? 0xffb35a : 0xff4d4d, 0.65 * parpadeo).lineBetween(ox, oy, h.x2, h.y2);
         g.lineStyle(h.furia ? 2.4 : 1.4, 0xffffff, 0.9).lineBetween(ox, oy, h.x2, h.y2);
@@ -3794,8 +3838,8 @@
       gDin = this.add.graphics().setDepth(2);
       if (T3D.on) {
         T3D.g = this.add.graphics().setDepth(2.2);
-        this.load.spritesheet('t3d_ametralladora', 't3d/ametralladora.webp', { frameWidth: 144, frameHeight: 144 });
-        this.load.once('complete', () => { T3D.listo = this.textures.exists('t3d_ametralladora'); });
+        for (const k in T3D.tipos) this.load.spritesheet('t3d_' + k, 't3d/' + k + '.webp', { frameWidth: 144, frameHeight: 144 });
+        this.load.once('complete', () => { T3D.listo = Object.keys(T3D.tipos).every(k => this.textures.exists('t3d_' + k)); });
         this.load.start();
       }
       if (VFX) vfxCrear(this);
