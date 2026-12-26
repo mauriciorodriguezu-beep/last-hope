@@ -386,6 +386,18 @@
   // MODO PRUEBA (?prueba en la dirección): todo abierto, créditos iniciales, vida y premio ajustables,
   // y nada se guarda (ni progreso, ni estadísticas, ni partida en curso).
   const PRUEBA = /[?&]prueba/.test(location.search);
+  // Prueba 3D (?3d): la ametralladora se muestra con fotos de un modelo 3D (t3d/ametralladora.webp: 4 etapas × 32 ángulos,
+  // cuadros de 144 px que cubren 56 px de mapa; el centro del suelo queda en 0,5 / 0,561). Sin ?3d no se descarga nada.
+  const T3D = { on: /[?&]3d\b/.test(location.search), listo: false, l: [], n: 0, g: null };
+  function sprite3D(t, etapa, alfa) {
+    const o = T3D.l[T3D.n] || (T3D.l[T3D.n] = escena.add.image(0, 0, 't3d_ametralladora').setOrigin(0.5, 0.561).setScale(1.1 * 56 / 144)); T3D.n++;
+    const i = ((Math.round((t.ang || 0) / (Math.PI * 2) * 32) % 32) + 32) % 32;
+    o.setVisible(true).setFrame(etapa * 32 + i).setPosition(t.x, t.y).setAlpha(alfa).setDepth(2.05 + t.y * 1e-4);
+    if (t.tFuego != null && G.t - t.tFuego < 0.06) {   // fogonazo en la boca de cada cañón
+      const a = t.ang, e = 1.1 * (1 + etapa * 0.05), cs = Math.cos(a), sn = Math.sin(a), zs = [[0], [0], [-2.7, 2.7], [-3.9, 0, 3.9]][etapa];
+      for (const z of zs) poli(T3D.g, t.x + cs * 21.5 * e - sn * z * e, t.y + sn * 20 * e + cs * z * e * 0.82 - 6.8, a, [[0, -3], [9, 0], [0, 3]], 0xfff3a0, 1);
+    }
+  }
   // Efectos visuales (bloque VFX): activos para todos desde v0.28. ?vfx=no los apaga (para comparar o si algo falla).
   // Calidad: "alto" (todo) o "bajo" (sin brillo, viñeta ni color, y menos partículas); se elige en el menú y se
   // recuerda en td_graficos. ?vfx=bajo fuerza la baja.
@@ -2490,6 +2502,8 @@
       else { const h = r; g.fillStyle(col, a2).fillRoundedRect(x + dx - h, y + dy - h, h * 2, h * 2, 5); if (borde != null) g.lineStyle(gr, borde, a2).strokeRoundedRect(x + dx - h, y + dy - h, h * 2, h * 2, 5); }
     };
     const rL = B.lados ? R * B.esc : B.circulo ? R * 0.98 : R;
+    const tres = T3D.listo && t.tipo === 'ametralladora';
+    if (tres) { sprite3D(t, etapa, alfa); g = T3D.g; } else {
     losa(rL, 2, 3, COL.sombra, 0.25 * alfa);
     losa(rL, 0, 0, B.color, alfa, COL.losaBorde, 1.5);
     losa(rL - 3.5, 0, 0, B.luz, 0.55 * alfa, null, 0);
@@ -2620,6 +2634,7 @@
     }
     adornosTorre(g, t, x, y, etapa, alfa, 'encima');
     g.restore();
+    }
     // Marcas de mejora: un punto dorado por cada mejora comprada
     const n = t.nivel || 0;
     for (let i = 0; i < n; i++) {
@@ -2628,7 +2643,7 @@
       g.fillStyle(COL.oro, alfa).fillRect(px - 0.9, y + 10.6, 1.8, 2.4);
     }
     // Al máximo: borde dorado que brilla
-    if (etapa === 3 && !t.berserk) {
+    if (etapa === 3 && !t.berserk && !tres) {
       const k = (Math.sin(G.t * 2.5 + x) + 1) / 2;
       g.lineStyle(1.4, COL.oro, (0.5 + 0.4 * k) * alfa);
       const pts = forma(rL + 1.5, 0, 0); if (pts) g.strokePoints(pts, true); else if (B.circulo) g.strokeCircle(x, y, rL + 1.5); else g.strokeRoundedRect(x - rL - 1.5, y - rL - 1.5, (rL + 1.5) * 2, (rL + 1.5) * 2, 6);
@@ -3509,6 +3524,7 @@
   function dibujar() {
     const g = gDin;
     g.clear();
+    if (T3D.g) { T3D.g.clear(); for (let i = 0; i < T3D.l.length; i++) T3D.l[i].setVisible(false); T3D.n = 0; }
     if (VFX) vfxCuadro();
     if (G.fase !== 'menu') dibujarBaseViva(g);
     { const f = mapaId + ':' + G.torres.length + ':' + G.torres.reduce((a, t) => a + t.x * 3 + t.y * 7, 0); if (f !== firmaDecor) { firmaDecor = f; dibujarDecor(); } }
@@ -3776,6 +3792,12 @@
       txtBase = this.add.text(0, 0, 'BASE', estilo).setOrigin(1, 0).setResolution(resTxt());
       pintarMapa();
       gDin = this.add.graphics().setDepth(2);
+      if (T3D.on) {
+        T3D.g = this.add.graphics().setDepth(2.2);
+        this.load.spritesheet('t3d_ametralladora', 't3d/ametralladora.webp', { frameWidth: 144, frameHeight: 144 });
+        this.load.once('complete', () => { T3D.listo = this.textures.exists('t3d_ametralladora'); });
+        this.load.start();
+      }
       if (VFX) vfxCrear(this);
       txtPrev = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '10px', fontStyle: 'bold', color: '#ffd23f', stroke: '#2a1a05', strokeThickness: 3 })
         .setOrigin(0.5, 1).setDepth(3).setResolution(resTxt(2)).setVisible(false);
