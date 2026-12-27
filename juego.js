@@ -420,10 +420,10 @@
   // MODO PRUEBA (?prueba en la dirección): todo abierto, créditos iniciales, vida y premio ajustables,
   // y nada se guarda (ni progreso, ni estadísticas, ni partida en curso).
   const PRUEBA = /[?&]prueba/.test(location.search);
-  // Torres 3D (?3d): cada torre básica se muestra con fotos de un modelo 3D (t3d/<tipo>.webp, cuadros de 144 px que cubren
+  // Torres 3D (para todos desde v0.43; ?3d=no vuelve al 2D): cada torre básica se muestra con fotos de un modelo 3D (t3d/<tipo>.webp, cuadros de 144 px que cubren
   // 56 px de mapa; el centro del suelo queda en 0,5 / 0,561). Las que apuntan tienen 4 etapas × 32 ángulos; las demás,
-  // una foto por etapa. boca: [distancia, altura] de la salida del disparo en el modelo. Sin ?3d no se descarga nada.
-  const T3D = { on: /[?&]3d\b/.test(location.search), listo: false, l: [], n: 0, g: null, esc: 1.1, tipos: {
+  // una foto por etapa. boca: [distancia, altura] de la salida del disparo en el modelo. Con ?3d=no no se descarga nada.
+  const T3D = { on: !/[?&]3d=no\b/.test(location.search), listo: false, l: [], n: 0, g: null, esc: 1.1, tipos: {
     ametralladora: { ang: 32, boca: e => [21.5 * (1 + e * 0.05), 6.4 + 4.3 * (1 + e * 0.05)] },
     plasma: { ang: 32, boca: e => [17.5 * (1 + e * 0.05), 6.4 + 4.4 * (1 + e * 0.05)] },
     misiles: { ang: 32, boca: e => [5.5, 18] },
@@ -4102,7 +4102,7 @@
   };
   if (T3D.on) {   // en 3D, los íconos son recortes de los mismos modelos (t3d/iconos.webp, 88 px cada uno)
     ['ametralladora', 'crio', 'plasma', 'misiles', 'minas', 'laser', 'rayo', 'rotativo', 'glacial', 'domo', 'reactor', 'nucleo', 'artilleria', 'tesla', 'prismatico', 'minero', 'criobomba'].forEach((k, i) => {
-      ICONO[k] = '<svg viewBox="' + i * 88 + ' 0 88 88" width="22" height="22"><image href="t3d/iconos.webp" width="1496" height="88"/></svg>';
+      ICONO[k] = '<svg viewBox="0 0 112 112" width="22" height="22"><svg x="12" y="4" width="88" height="88" viewBox="' + i * 88 + ' 0 88 88"><image href="t3d/iconos.webp" width="1496" height="88"/></svg></svg>';
     });
     const st = document.createElement('style'); st.textContent = '#torres .torre > svg[viewBox$="88 88"] { width: 30px; height: 30px; margin: -4px 0; }'; document.head.appendChild(st);
   }
