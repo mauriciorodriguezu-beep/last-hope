@@ -1,0 +1,2 @@
+Efectos de sonido con licencia CC0 1.0 (dominio público): Kenney (kenney.nl) y autores de OpenGameArt.org.
+Tomados del paquete npm game-sound-effects 0.2.6, recortados y mezclados para Last Hope.

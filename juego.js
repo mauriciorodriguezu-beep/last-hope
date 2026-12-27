@@ -75,6 +75,36 @@
       ruido = pintar(0.25, () => R());
     }
 
+    // v0.42 — Grabaciones reales (carpeta audio/, licencia CC0). El número es cuántas variantes hay de cada una: audio/bala1.mp3, bala2.mp3…
+    // Se cargan después del primer toque; mientras tanto, o si un archivo falla, suena el efecto generado. ?sonido=antes deja solo los generados.
+    const REALES = { bala: 3, plasma: 3, misil: 2, explosion: 3, grande: 1, mina: 2, rayo: 3, chispazo: 2, muerte: 3, muerteRapida: 3, dronCae: 1, hielo: 2, metal: 3, combo: 1, berserk: 1, fusion: 1, jefe: 1, vida: 1, construir: 2, mejorar: 1, vender: 2, limpia: 1 };
+    const reales = {};
+    // Fuerza con que se oye un sonido: tramo de 50 ms más intenso, sin los graves que un teléfono no reproduce
+    function fuerza(b) {
+      const d = b.getChannelData(0), sr = b.sampleRate, n = Math.floor(sr * 0.05), k = Math.exp(-tau * 200 / sr);
+      let bajo = 0, suma = 0, max = 0, c = 0;
+      for (let i = 0; i < d.length; i++) {
+        bajo = d[i] + (bajo - d[i]) * k;
+        const v = d[i] - bajo; suma += v * v;
+        if (++c === n || i === d.length - 1) { max = Math.max(max, suma / n); suma = 0; c = 0; }
+      }
+      return Math.sqrt(max);
+    }
+    function cargarReales() {
+      if (/[?&]sonido=antes/.test(location.search) || typeof fetch !== 'function') return;
+      for (const nombre in REALES) for (let i = 1; i <= REALES[nombre]; i++) {
+        fetch('audio/' + nombre + i + '.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+          .then(a => new Promise((si, no) => ctx.decodeAudioData(a, si, no)))
+          .then(b => {
+            // Queda tan fuerte como el generado que reemplaza, así la mezcla no cambia
+            const d = b.getChannelData(0); let ini = 0;
+            while (ini < d.length && Math.abs(d[ini]) < 0.015) ini++;   // silencio que algunos navegadores dejan al comienzo del mp3
+            const g = Math.max(0.2, Math.min(1.8, fuerza(bufs[nombre]) / (fuerza(b) || 1)));
+            (reales[nombre] = reales[nombre] || []).push({ b, g, ini: Math.max(0, ini / b.sampleRate - 0.002) });
+          }).catch(() => { /* suena el generado */ });
+      }
+    }
+
     function iniciar() {
       if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -100,6 +130,7 @@
       for (const k of ['pad', 'bajo', 'arp', 'bateria']) { capas[k] = ctx.createGain(); capas[k].gain.value = 0; capas[k].connect(gMus); }
       filtroPad = ctx.createBiquadFilter(); filtroPad.type = 'lowpass'; filtroPad.frequency.value = 900; filtroPad.connect(capas.pad);
       crearEfectos();
+      cargarReales();
       aplicarCfg();
       siguientePaso = ctx.currentTime + 0.1;
       fijarIntensidad(0);
@@ -118,21 +149,23 @@
       gDuck.gain.setTargetAtTime(1, t + dur * 0.4, dur * 0.35);
     }
     // x: posición en el mapa, para oír el sonido a la izquierda o a la derecha
-    function sfx(nombre, vol, x) {
+    // tono: 1 normal; menos de 1 suena más grave y grande (torres de fusión, explosiones amplias)
+    function sfx(nombre, vol, x, tono) {
       if (!ctx || !cfg.efectos || !bufs[nombre] || ctx.state !== 'running') return;
       const ahora = ctx.currentTime;
       if (PAUSA[nombre] && ahora - (ultimo[nombre] || 0) < PAUSA[nombre]) return;
       ultimo[nombre] = ahora;
       const src = ctx.createBufferSource(), g = ctx.createGain();
-      src.buffer = bufs[nombre];
-      src.playbackRate.value = 0.92 + Math.random() * 0.16;   // un poco de variación
-      g.gain.value = (VOL[nombre] || 0.4) * (vol == null ? 1 : vol);
+      const L = reales[nombre], real = L && L[Math.floor(Math.random() * L.length)];
+      src.buffer = real ? real.b : bufs[nombre];
+      src.playbackRate.value = (0.92 + Math.random() * 0.16) * (tono || 1);   // un poco de variación
+      g.gain.value = (VOL[nombre] || 0.4) * (vol == null ? 1 : vol) * (real ? real.g : 1);
       if (panOk && x != null && typeof W === 'number') {
         const pn = ctx.createStereoPanner();
         pn.pan.value = Math.max(-0.65, Math.min(0.65, (x / W - 0.5) * 1.3));
         src.connect(g); g.connect(pn); pn.connect(gSfx);
       } else { src.connect(g); g.connect(gSfx); }
-      src.start();
+      src.start(0, real ? real.ini : 0);
       if (DUCK[nombre] && cfg.musica) agachar(DUCK[nombre][0], DUCK[nombre][1]);
     }
 
@@ -245,7 +278,7 @@
       zumbido.gain.setTargetAtTime(activo && cfg.efectos ? 0.06 : 0, ctx.currentTime, 0.08);
     }
     function suspender(si) { if (ctx) { if (si) ctx.suspend(); else ctx.resume(); } }
-    return { cfg, iniciar, aplicarCfg, sfx, fijarIntensidad, laser, suspender, tema, activo: () => !!ctx };
+    return { cfg, iniciar, aplicarCfg, sfx, fijarIntensidad, laser, suspender, tema, activo: () => !!ctx, reales: () => reales };
   })();
 
 
@@ -258,6 +291,7 @@
   const $ = id => document.getElementById(id);
   // Nitidez de los textos del mapa. En modo compatible (canvas 2D) Phaser los agranda si se sube la resolución.
   const resTxt = m => (escena && escena.sys.game.renderer.type === Phaser.CANVAS) ? 1 : ESC * (m || 1);
+  const tonoDe = t => D.torres[t.tipo] && D.torres[t.tipo].receta ? 0.78 : 1;   // las torres de fusión suenan más graves
   const cr = n => Math.floor(n).toLocaleString('es-CL');
   const dec = n => String(Math.round(n * 100) / 100).replace('.', ',');
 
@@ -1536,7 +1570,7 @@
       if (s.arma === 'bala') {
         // Impacto inmediato (el cañón rotativo reparte el disparo entre varios objetivos)
         const objs = s.objetivos > 1 ? [e, ...otrosObjetivos(t, e, s.objetivos - 1)] : [e];
-        SON.sfx('bala', 1, t.x);
+        SON.sfx('bala', 1, t.x, tonoDe(t));
         for (const o of objs) {
           G.efectos.push({ k: 'traza', x1: t.x, y1: t.y, x2: o.x, y2: o.y, t: 0, dur: 0.07, h: (o.lento > 0 || o.congelado > 0) && bonoALentos(t) > 1 });
           danar(o, s.dano, t);
@@ -1544,7 +1578,7 @@
       } else if (s.arma === 'plasma') {
         t.tiros = (t.tiros || 0) + 1;
         const critico = !!s.critCada && t.tiros % s.critCada === 0;
-        SON.sfx('plasma', 1, t.x);
+        SON.sfx('plasma', 1, t.x, tonoDe(t));
         G.proyectiles.push({ k: 'plasma', x: t.x, y: t.y, tx: e.x, ty: e.y, obj: e, vel: s.velProyectil, dano: s.dano * (critico ? s.critMult : 1), onda: s.onda || 0, critico, torre: t, espera: 0, congela: s.congelaImpacto || 0 });
       } else if (s.arma === 'rayo') {
         const lista = cadena(e, s.saltos, s.radioSalto, s.antiaerea);
@@ -1555,9 +1589,9 @@
           f *= s.caida;
         }
         efectoCadena(t.x, t.y, lista, 0xfff07a);
-        SON.sfx('rayo', 1, t.x);
+        SON.sfx('rayo', 1, t.x, tonoDe(t));
       } else if (s.arma === 'misil') {
-        SON.sfx('misil', 1, t.x);
+        SON.sfx('misil', 1, t.x, tonoDe(t));
         for (let i = 0; i < (s.salva || 1); i++) {
           const o = i === 0 || !(s.salva > 2) ? e : (otrosObjetivos(t, e, s.salva - 1)[i - 1] || e);   // salvas grandes reparten objetivos
           G.proyectiles.push({ k: 'misil', x: t.x, y: t.y, tx: o.x, ty: o.y, obj: o, vel: s.velProyectil, dano: s.dano, radio: s.radio, aturde: (s.aturdePrimero && i > 0) ? 0 : (s.aturde || 0), torre: t, espera: i * 0.18, lado: i % 2 ? 1 : -1, multAire: s.multAire || 1, saltos: s.saltosImpacto || 0, congela: s.congelaImpacto || 0, minas: s.minasImpacto || 0 });
@@ -1598,7 +1632,7 @@
           danar(e, p.dano * (e.def.aereo ? (p.multAire || 1) : 1), p.torre);
         }
         G.efectos.push({ k: 'explosion', x: p.x, y: p.y, t: 0, dur: 0.4, e: p.radio / 20 });
-        SON.sfx('explosion', 1, p.x);
+        SON.sfx('explosion', 1, p.x, p.torre ? tonoDe(p.torre) : 1);
         if (p.congela) {
           // Bombardero criogénico: congela todo lo de tierra en el radio (jefes no)
           for (const e of G.enemigos) {
@@ -4970,5 +5004,5 @@
   }
 
   // Acceso para pruebas automáticas y para la consola del navegador
-  window.TD = { vfx: () => vfx, lupa: mostrarLupa, G, D, W, H, renderer: () => juego.renderer.type === Phaser.CANVAS ? 'canvas' : 'webgl', fijarZoom, cargarMapa, ponerModo: m => { modo = m; fijarTotal(); }, gruposDe, vigilarLienzo, multVida, construir, mejorar, mejoraSiguiente, vender, iniciarOleada, avanzar, nuevaPartida, torreEn, puedeConstruir, ajustar };
+  window.TD = { SON, vfx: () => vfx, lupa: mostrarLupa, G, D, W, H, renderer: () => juego.renderer.type === Phaser.CANVAS ? 'canvas' : 'webgl', fijarZoom, cargarMapa, ponerModo: m => { modo = m; fijarTotal(); }, gruposDe, vigilarLienzo, multVida, construir, mejorar, mejoraSiguiente, vender, iniciarOleada, avanzar, nuevaPartida, torreEn, puedeConstruir, ajustar };
 })();
